@@ -1,14 +1,14 @@
 import { MAPS, cellKey, tileAt } from './maps.js';
 import { compilePlan, coverOptions, findPath, positionOnMove } from './plan.js';
 import {
-  EPSILON, LOADOUTS, TURN_SECONDS, attackRule, clamp, direction, distance, freshAmmo, loadoutRule, point,
-  stanceRule, weaponRule,
+  EPSILON, LOADOUTS, TURN_SECONDS, attackRule, clamp, direction, distance, freshAmmo, loadoutRule,
+  paceRule, point, specialRule, stanceRule, weaponRule,
 } from './rules.js';
 import { canSee, clearLine, createObservations, observeUnits, visibleTiles, visibilityFor } from './vision.js';
 
 export { MAPS, cellKey, tileAt } from './maps.js';
-export { compilePlan, coverOptions, findPath } from './plan.js';
-export { ATTACKS, LOADOUTS, MAX_FUSE, PACES, STANCES, TURN_SECONDS, WEAPONS } from './rules.js';
+export { compilePlan, coverOptions, findPath, specialTargets } from './plan.js';
+export { ATTACKS, LOADOUTS, MAX_FUSE, PACES, SPECIAL_MOVES, STANCES, TURN_SECONDS, WEAPONS } from './rules.js';
 export { visibilityFor } from './vision.js';
 
 const UNIT_COUNT = 6;
@@ -43,8 +43,8 @@ function deploy(map, mode, team, occupied, random) {
   return point(chosen);
 }
 
-export function createMatch({ mode = 'team', roundLimit = 10, mapId, loadoutId, loadoutIds, seed = Date.now(), humanCount = 1 } = {}) {
-  const map = MAPS.find(({ id }) => id === mapId) ?? MAPS[0];
+export function createMatch({ mode = 'team', roundLimit = 10, map: customMap, mapId, loadoutId, loadoutIds, seed = Date.now(), humanCount = 1 } = {}) {
+  const map = customMap ?? MAPS.find(({ id }) => id === mapId) ?? MAPS[0];
   const matchMode = mode === 'ffa' ? 'ffa' : 'team';
   const matchLimit = Number(roundLimit) === 30 ? 30 : 10;
   const playerCount = clamp(Math.trunc(Number(humanCount)) || 1, 1, 4);
@@ -58,7 +58,8 @@ export function createMatch({ mode = 'team', roundLimit = 10, mapId, loadoutId, 
     const start = deploy(map, matchMode, team, occupied, random);
     return {
       id: `unit-${index + 1}`, name: human ? `玩家 ${index + 1}` : BOT_NAMES[index], human, team, ...start,
-      hp: loadout.maxHp, maxHp: loadout.maxHp, loadoutId: loadout.id, stance: 'stand',
+      hp: loadout.maxHp, maxHp: loadout.maxHp, armor: loadout.maxArmor, maxArmor: loadout.maxArmor,
+      loadoutId: loadout.id, stance: 'stand',
       weapon: 'primary', ammo: freshAmmo(), cover: null, downs: 0, deaths: 0, throwCooldown: 0,
       facing: direction(start, { x: (map.width - 1) / 2, y: (map.height - 1) / 2 }),
     };
@@ -70,11 +71,14 @@ export function createMatch({ mode = 'team', roundLimit = 10, mapId, loadoutId, 
 }
 
 function patrolTarget(match, unit) {
-  const lanes = match.map.id === 'depot'
+  const { map } = match;
+  const lanes = map.id === 'depot'
     ? [{ x: 4, y: 5 }, { x: 8, y: 8 }, { x: 13, y: 5 }, { x: 13, y: 8 }, { x: 2, y: 8 }, { x: 15, y: 5 }]
-    : [{ x: 5, y: 5 }, { x: 8, y: 6 }, { x: 13, y: 5 }, { x: 14, y: 8 }, { x: 8, y: 9 }, { x: 3, y: 8 }];
+    : map.id === 'courtyard'
+      ? [{ x: 5, y: 5 }, { x: 8, y: 6 }, { x: 13, y: 5 }, { x: 14, y: 8 }, { x: 8, y: 9 }, { x: 3, y: 8 }]
+      : map.tiles.filter((tile) => tile.type === 'floor' && tile.x >= map.width / 4 && tile.x <= map.width * 3 / 4);
   const seat = Number(unit.id.split('-').at(-1));
-  return lanes[(seat * 3 + match.round - 1) % lanes.length];
+  return lanes[(seat * 3 + match.round - 1) % lanes.length] ?? unit;
 }
 
 function canAttack(map, source, target, weaponId) {
@@ -150,14 +154,35 @@ function schedule(match, drafts, random) {
 }
 
 function runtimeUnit(unit) {
-  return { ...unit, ammo: { ...unit.ammo }, moving: false, pace: null };
+  return { ...unit, ammo: { ...unit.ammo }, moving: false, pace: null, specialMove: null, elevation: 0 };
 }
 
 function movementState(moves, units) {
   return new Map(units.map((unit) => [unit.id, { cell: point(unit), index: 0, step: 0, blocked: false, moves: moves.get(unit.id) }]));
 }
 
-function moveUnits(units, motion, time) {
+function recordSound(events, unit, sound, radius, time, position = unit) {
+  const location = point(position);
+  events.push({ type: 'sound', sound, radius, time, sourceId: unit.id ?? unit.sourceId, team: unit.team, from: location, to: location });
+}
+
+export function audibleSound(map, viewer, event) {
+  if (!viewer || viewer.hp <= 0 || event.type !== 'sound' || event.sourceId === viewer.id || event.team === viewer.team) return null;
+  const source = event.to;
+  const direct = clearLine(map, viewer, source, stanceRule(viewer.stance).eye, 0.8);
+  const radius = event.radius * (direct ? 1 : 0.55);
+  const separation = distance(viewer, source);
+  if (separation > radius) return null;
+  const precision = direct && separation < 2 ? 2 : 3;
+  const approximate = (value, size) => clamp(Math.floor(value / precision) * precision + (precision - 1) / 2, 0, size - 1);
+  const location = { x: approximate(source.x, map.width), y: approximate(source.y, map.height) };
+  return {
+    id: `${event.time}:${event.sound}:${location.x},${location.y}`,
+    type: 'soundCue', time: event.time, sound: event.sound, ...location, to: location, radius: precision / 2,
+  };
+}
+
+function moveUnits(units, motion, time, events) {
   const occupied = new Map(units.filter(({ hp }) => hp > 0).map((unit) => {
     const { x, y } = motion.get(unit.id).cell;
     return [cellKey(x, y), unit.id];
@@ -165,6 +190,8 @@ function moveUnits(units, motion, time) {
   for (const unit of units) {
     unit.moving = false;
     unit.pace = null;
+    unit.specialMove = null;
+    unit.elevation = 0;
     if (unit.hp <= 0) continue;
     const state = motion.get(unit.id);
     for (; state.index < state.moves.length; state.index += 1) {
@@ -185,6 +212,10 @@ function moveUnits(units, motion, time) {
           occupied.set(cellKey(step.x, step.y), unit.id);
           unit.facing = direction(state.cell, step);
           state.cell = point(step);
+          const special = specialRule(movement.special);
+          if (special) unit.stance = movement.endStance;
+          const noise = special?.noise ?? paceRule(movement.pace).noise * (unit.stance === 'stand' ? 1 : 0.72);
+          recordSound(events, unit, movement.special ?? 'step', noise, step.end, step);
         }
         if (!state.blocked) {
           const step = path[state.step];
@@ -193,6 +224,13 @@ function moveUnits(units, motion, time) {
             unit.facing = direction(state.cell, step);
             unit.moving = time > movement.start;
             unit.pace = movement.pace;
+            if (unit.moving && movement.special) {
+              unit.specialMove = movement.special;
+              if (movement.special !== 'slide') {
+                const progress = (time - movement.start) / (movement.end - movement.start);
+                unit.elevation = Math.sin(progress * Math.PI) * (movement.special === 'vault' ? 1.16 : 0.75);
+              }
+            }
           } else {
             Object.assign(unit, state.cell);
           }
@@ -257,6 +295,7 @@ function executeAttack(match, units, unit, attack, time, events, damage, project
     }
     projectiles.push({ ...event, damage: gear.damage * style.power, burstAt: time + fuse });
     events.push({ ...event, type: 'throw', fuse, flight, cook: attack.fuse, jitter });
+    recordSound(events, unit, 'throw', 3.2, time, from);
     return;
   }
 
@@ -264,6 +303,7 @@ function executeAttack(match, units, unit, attack, time, events, damage, project
   candidates.sort((a, b) => distance(a, to) - distance(b, to));
   const target = candidates.find((candidate) => distance(candidate, to) <= (attack.weapon === 'melee' ? 0.85 : 0.70));
   events.push({ ...event, type: 'attack', targetId: target?.id });
+  recordSound(events, unit, 'attack', attack.weapon === 'melee' ? 2 : 7.2, time, from);
   if (target) {
     damage.push({ ...event, targetId: target.id, to: point(target), damage: gear.damage * style.power * coveredFrom(target, from) });
   }
@@ -273,6 +313,7 @@ function burstProjectile(match, units, projectile, time, events, damage) {
   const { to, sourceId, team, weapon, style } = projectile;
   const event = { time, sourceId, team, weapon, style, from: to, to };
   events.push({ ...event, type: 'burst' });
+  recordSound(events, projectile, 'burst', 9.0, time, to);
   for (const target of units) {
     const range = distance(target, to);
     if (target.hp <= 0 || target.team === team || range > THROW_RADIUS) continue;
@@ -291,9 +332,17 @@ function applyDamage(units, initiative, scores, damage, events) {
   for (const [targetId, hits] of targets) {
     const target = units.find(({ id }) => id === targetId);
     if (target.hp <= 0) continue;
-    const hp = Math.max(0, target.hp - hits.reduce((total, hit) => total + hit.damage, 0));
+    let armor = target.armor ?? 0;
+    let hpLoss = 0;
+    for (const hit of hits) {
+      hit.absorbed = Math.min(armor, Math.floor(hit.damage * 0.52));
+      armor -= hit.absorbed;
+      hpLoss += hit.damage - hit.absorbed;
+    }
+    const hp = Math.max(0, target.hp - hpLoss);
+    target.armor = armor;
     target.hp = hp;
-    for (const hit of hits) events.push({ ...hit, type: 'hit', hp });
+    for (const hit of hits) events.push({ ...hit, type: 'hit', hp, armor });
     if (hp > 0) continue;
 
     const priority = (id) => initiative.findIndex((unit) => unit.id === id);
@@ -306,7 +355,7 @@ function applyDamage(units, initiative, scores, damage, events) {
     target.moving = false;
     target.pace = null;
     scores[credit.team] += 1;
-    events.push({ ...credit, type: 'down', hp });
+    events.push({ ...credit, type: 'down', hp, armor });
   }
 }
 
@@ -353,14 +402,15 @@ function currentOutcome(match, scores) {
 
 function startNextRound(match, units, random) {
   const occupied = new Set(units.filter(({ hp }) => hp > 0).map(({ x, y }) => cellKey(x, y)));
-  return units.map(({ moving, pace, ...unit }) => {
+  return units.map(({ moving, pace, specialMove, elevation, ...unit }) => {
     if (unit.hp > 0) {
       const throwCooldown = Math.max(0, unit.throwCooldown - 1);
       return { ...unit, throwCooldown, ammo: { ...unit.ammo, throwable: throwCooldown ? unit.ammo.throwable : 1 } };
     }
     const start = deploy(match.map, match.mode, unit.team, occupied, random);
     return {
-      ...unit, ...start, hp: unit.maxHp, stance: 'stand', cover: null, weapon: 'primary', ammo: freshAmmo(), throwCooldown: 0,
+      ...unit, ...start, hp: unit.maxHp, armor: unit.maxArmor ?? 0, stance: 'stand', cover: null,
+      weapon: 'primary', ammo: freshAmmo(), throwCooldown: 0,
       facing: direction(start, { x: (match.map.width - 1) / 2, y: (match.map.height - 1) / 2 }),
     };
   });
@@ -391,7 +441,7 @@ export function resolveRound(match, drafts = {}) {
       const nextArrival = arrivals[arrivalIndex] ?? Infinity;
       const at = Math.min(nextOrder, nextBurst, nextArrival);
       if (at > time + EPSILON) break;
-      moveUnits(initiative, motion, at);
+      moveUnits(initiative, motion, at, events);
       while (arrivals[arrivalIndex] <= at + EPSILON) arrivalIndex += 1;
       const damage = [];
       while (orders[orderIndex]?.time <= at + EPSILON) {
@@ -406,7 +456,7 @@ export function resolveRound(match, drafts = {}) {
       }
       applyDamage(units, initiative, scores, damage, events);
     }
-    moveUnits(initiative, motion, time);
+    moveUnits(initiative, motion, time, events);
     frames.push(snapshot(units, time, match, observations, events.slice(beforeFrame)));
   }
 

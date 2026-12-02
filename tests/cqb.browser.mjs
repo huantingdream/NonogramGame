@@ -5,74 +5,153 @@ import { MAPS, tileAt } from '../src/cqb/maps.js';
 const base = new URL(process.env.GAME_BASE_URL || 'http://127.0.0.1:7100/');
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), 'Use a local test server');
 
-async function addMovement(page, terrain) {
-  const map = page.getByTestId('cqb-map');
-  await map.waitFor();
-  const origin = await map.getAttribute('data-cqb-cell');
-  assert.match(origin, /^\d+,\d+$/);
-  const [x, y] = origin.split(',').map(Number);
-  const possible = [
-    { key: 'ArrowDown', dx: 0, dy: 1 },
-    { key: 'ArrowUp', dx: 0, dy: -1 },
-    { key: 'ArrowRight', dx: 1, dy: 0 },
-    { key: 'ArrowLeft', dx: -1, dy: 0 },
-  ];
-  const move = possible.find(({ dx, dy }) => [1, 2].every(step => tileAt(terrain, x + dx * step, y + dy * step)?.type === 'floor'));
-  assert.ok(move, 'The random starting cell has a nearby walking route');
+async function goToCell(map, x, y) {
+  const [fromX, fromY] = (await map.getAttribute('data-cqb-cell')).split(',').map(Number);
+  for (let i = 0; i < Math.abs(x - fromX); i++) await map.press(x > fromX ? 'ArrowRight' : 'ArrowLeft');
+  for (let i = 0; i < Math.abs(y - fromY); i++) await map.press(y > fromY ? 'ArrowDown' : 'ArrowUp');
+}
 
-  await map.focus();
-  await map.press(move.key);
-  await map.press(move.key);
-  assert.equal(await map.getAttribute('data-cqb-cell'), `${x + move.dx * 2},${y + move.dy * 2}`);
-  await map.press('Enter');
-  await page.getByRole('list', { name: '已排入时间线的动作' }).getByRole('listitem').first().waitFor();
-  return possible.find(({ dx, dy }) => dx === -move.dx && dy === -move.dy).key;
+async function choose(page, label) {
+  const command = page.getByRole('menuitem', { name: label, exact: true });
+  await command.waitFor();
+  await command.press('Enter');
+}
+
+async function clearPlan(page) {
+  await page.getByRole('button', { name: '添加行动', exact: true }).click();
+  await choose(page, '其他');
+  await choose(page, '清空');
 }
 
 async function testDesktop(browser) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 980 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
+    await page.addInitScript(() => {
+      const getRandomValues = Crypto.prototype.getRandomValues;
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) { array[0] = 123; return array; }
+        return getRandomValues.call(this, array);
+      };
+    });
     await page.route('**/api/**', route => route.fulfill({ json: { user: null } }));
     await page.goto(base.href);
     const lobbyEntry = page.getByRole('link', { name: /交界行动.*去试玩/ });
     await lobbyEntry.click();
     assert.equal(new URL(page.url()).pathname, '/cqb/');
-
     await page.getByTestId('cqb-start').click();
-    const stepBack = await addMovement(page, MAPS[0]);
     const map = page.getByTestId('cqb-map');
-    await map.press(stepBack);
+    await map.waitFor();
+    const field = page.locator('.cqb-map[data-free-camera]');
+    const origin = [0, 1];
+    assert.equal(await map.getAttribute('data-cqb-cell'), origin.join(','));
+    const cameraPosition = async () => Promise.all(['x', 'y'].map(async axis => Number(await field.getAttribute('data-cqb-camera-' + axis))));
+    assert.deepEqual(await cameraPosition(), origin);
+    const bounds = await map.boundingBox();
+    assert.equal(bounds.width, 1440);
+    assert.equal(bounds.height, 900);
+
+    const initialAngle = await field.getAttribute('data-cqb-camera-angle');
+    await page.mouse.move(860, 330);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(955, 382, { steps: 4 });
+    await page.mouse.up({ button: 'middle' });
+    assert.notEqual(await field.getAttribute('data-cqb-camera-angle'), initialAngle);
+    for (let i = 0; i < 16; i++) await map.press('d');
+    const shifted = await cameraPosition();
+    assert.notDeepEqual(shifted, origin);
+    assert.ok(Math.hypot(shifted[0] - origin[0], shifted[1] - origin[1]) <= 7.01);
+    await page.getByRole('button', { name: '回到主控角色' }).click();
+    assert.deepEqual(await cameraPosition(), origin);
+
+    assert.equal(tileAt(MAPS[0], 3, 1).type, 'wall');
+    await goToCell(map, 3, 1);
+    await map.press('Enter');
+    assert.equal(await page.getByTestId('cqb-timeline-segment').count(), 0);
+    await map.press('Shift+F10');
+    assert.equal(await page.getByRole('menu').count(), 0);
+
+    await goToCell(map, 0, 2);
+    await map.press('Enter');
+    const movement = page.locator('[data-segment-type="move"]');
+    await movement.waitFor();
+    const firstDuration = await page.getByTestId('cqb-duration').textContent();
+    await goToCell(map, 0, 4);
     await map.press('Shift+Enter');
-    await page.getByText('在地图上选择攻击目标', { exact: false }).first().waitFor();
-    await map.press(stepBack);
+    assert.notEqual(await page.getByTestId('cqb-duration').textContent(), firstDuration);
+    assert.equal(await field.getAttribute('data-cqb-waypoints'), '2');
+
+    await goToCell(map, 0, 2);
+    await map.press('Shift+F10');
+    await choose(page, '攻击');
+    await choose(page, '快速攻击');
+    await page.getByRole('status').filter({ hasText: '选取攻击目标' }).waitFor();
+    await goToCell(map, 0, 3);
     await map.press('Enter');
     const attack = page.getByTestId('cqb-move-attack');
     await attack.waitFor();
     const before = await attack.getAttribute('aria-label');
     await attack.press('ArrowLeft');
-    if (await attack.getAttribute('aria-label') === before) await attack.press('ArrowRight');
-    assert.notEqual(await attack.getAttribute('aria-label'), before, 'The quick attack can be shifted along the movement timeline');
+    assert.notEqual(await attack.getAttribute('aria-label'), before);
+    await attack.press('Shift+F10');
+    await choose(page, '攻击');
+    await choose(page, '标准攻击');
+    await page.locator('.cqb-command-track:not(.is-motion) [data-segment-type="attack"]').waitFor();
+    assert.equal(await attack.count(), 0);
+    await clearPlan(page);
 
-    await attack.scrollIntoViewIfNeeded();
-    const position = await attack.boundingBox();
-    const axis = await page.locator('.cqb-time-axis').boundingBox();
-    const afterKeyboard = await attack.getAttribute('aria-label');
-    const x = position.x + position.width / 2;
-    const y = position.y + position.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + axis.width * 0.06, y, { steps: 4 });
-    await page.mouse.up();
-    assert.notEqual(await attack.getAttribute('aria-label'), afterKeyboard, 'Dragging moves the quick attack along the timeline');
-
-    await page.getByRole('button', { name: '追加移动段' }).click();
+    await goToCell(map, 0, 4);
     await map.press('Enter');
-    assert.equal(await page.getByRole('list', { name: '已排入时间线的动作' }).getByRole('listitem').count(), 2);
+    const durationBeforePace = Number.parseFloat(await page.getByTestId('cqb-duration').textContent());
+    await goToCell(map, 0, 2);
+    await map.press('Shift+F10');
+    await choose(page, '移动方式');
+    await choose(page, '全速');
+    await page.locator('[data-segment-type="pace"]').waitFor();
+    assert.ok(Number.parseFloat(await page.getByTestId('cqb-duration').textContent()) < durationBeforePace);
+    await clearPlan(page);
+
+    await page.getByRole('button', { name: /切换姿态，当前站立/ }).click();
+    assert.equal(await page.getByRole('menuitem').count(), 2);
+    await choose(page, '蹲姿');
+    await page.locator('[data-segment-type="stance"]').waitFor();
+    assert.ok(Number(await page.getByRole('meter', { name: '甲量' }).getAttribute('aria-valuemax')) > 0);
+    await clearPlan(page);
+
+    await goToCell(map, 11, 8);
+    await map.press('Enter');
+    const scale = page.locator('.cqb-command-scale');
+    const geometry = await scale.boundingBox();
+    await page.mouse.click(geometry.x + geometry.width * 0.92, geometry.y + 30, { button: 'right' });
+    await choose(page, '攻击');
+    await choose(page, '瞄准攻击');
+    await goToCell(map, 1, 2);
+    await map.press('Enter');
+    const aimed = page.locator('[data-segment-type="attack"]').filter({ has: page.locator('svg') });
+    assert.equal(await aimed.getAttribute('data-invalid'), 'true');
+    assert.ok(Number.parseFloat(await page.getByTestId('cqb-duration').textContent()) > 5);
+    assert.equal(await page.getByTestId('cqb-plan-submit').isDisabled(), true);
+    const clip = await aimed.boundingBox();
+    await page.mouse.move(clip.x + 3, clip.y + clip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(clip.x + 3 - geometry.width * 0.43, clip.y + clip.height / 2, { steps: 6 });
+    await page.mouse.up();
+    assert.equal(await aimed.getAttribute('data-invalid'), null);
+    assert.equal(await page.getByTestId('cqb-plan-submit').isEnabled(), true);
+    await clearPlan(page);
+
+    await page.getByRole('button', { name: '添加行动', exact: true }).click();
+    await choose(page, '特殊移动');
+    await choose(page, '跳跃');
+    await goToCell(map, 2, 1);
+    await map.press('Enter');
+    await page.getByRole('button', { name: /跳跃 .* 秒/ }).waitFor();
+    assert.equal(await page.getByTestId('cqb-plan-submit').isEnabled(), true);
 
     for (let round = 1; round <= 10; round++) {
-      await page.getByTestId('cqb-round').filter({ hasText: new RegExp(`^${String(round).padStart(2, '0')}\\s*/\\s*10$`) }).waitFor();
+      const number = String(round).padStart(2, '0');
+      await page.getByTestId('cqb-round').filter({ hasText: number + ' / 10' }).waitFor();
       await page.getByTestId('cqb-plan-submit').click();
       await page.getByRole('slider', { name: '回放进度' }).waitFor();
       await page.getByTestId('cqb-skip-replay').click();
@@ -129,11 +208,31 @@ async function testMobile(browser) {
   }
 }
 
+async function testEditor(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(new URL('/cqb/', base).href);
+    await page.getByRole('button', { name: '新建地图', exact: true }).tap();
+    await page.getByRole('textbox', { name: '地图名称' }).fill('北桥测试场');
+    await page.getByRole('button', { name: '平面', exact: true }).tap();
+    await page.getByRole('button', { name: 'J08 地板 室外', exact: true }).click();
+    await page.getByRole('button', { name: 'J08 墙体 室外', exact: true }).waitFor();
+    await page.getByTestId('cqb-save-map').tap();
+    await page.reload();
+    await page.getByRole('button', { name: '北桥测试场', exact: true }).tap();
+    await page.getByTestId('cqb-start').tap();
+    await page.getByRole('heading', { name: '北桥测试场' }).waitFor();
+  } finally {
+    await page.close();
+  }
+}
+
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 try {
   await testDesktop(browser);
   await testMobile(browser);
-  console.log('PASS: CQB lobby discovery, movement and pointer timeline editing, complete 10-round match, and private mobile handoffs');
+  await testEditor(browser);
+  console.log('PASS: CQB full-screen camera, waypoint and radial editing, invalid timeline drag, special replay, local map editor, and mobile handoffs');
 } finally {
   await browser.close();
 }

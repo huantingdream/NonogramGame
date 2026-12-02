@@ -1,24 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TacticalMap from './TacticalMap.jsx';
-import Timeline, { actionLabel } from './Timeline.jsx';
+import Timeline from './Timeline.jsx';
+import CommandHud from './CommandHud.jsx';
+import CommandIcon from './CommandIcon.jsx';
+import RadialMenu from './RadialMenu.jsx';
+import MapEditor from './MapEditor.jsx';
+import { readCustomMaps, writeCustomMaps } from './map-editor.js';
+import { commandOptions } from './command-options.js';
 import {
-  MAPS, LOADOUTS, TURN_SECONDS, MAX_FUSE, PACES, STANCES, WEAPONS,
-  createMatch, compilePlan, coverOptions, tileAt, visibilityFor, resolveRound
+  MAPS, LOADOUTS, TURN_SECONDS, MAX_FUSE,
+  audibleSound, createMatch, compilePlan, coverOptions, specialTargets, visibilityFor, resolveRound
 } from './engine.js';
 import './cqb.css';
 
-const EMPTY_ACTIONS = [];
+const EMPTY_DRAFT = { actions: [], edits: [] };
 const TEAM_NAMES = ['青队', '橙队', '紫队', '金队', '蓝队', '红队'];
 const PHASE_LABELS = { planning: '规划', replay: '回放', handoff: '交接' };
 const slotValue = round => String(round).padStart(2, '0');
-const coordinate = (x, y) => `${String.fromCharCode(65 + x)}${String(y + 1).padStart(2, '0')}`;
-const timeLabel = seconds => seconds.toFixed(1);
 const unitName = (unit, mode) => mode === 'team' ? (TEAM_NAMES[unit.team] ?? unit.name) : unit.name;
-const isObstacle = cell => ['wall', 'full', 'half'].includes(cell.type);
-const getStanceName = stance => STANCES.find(item => item.id === stance)?.name ?? '站立';
-const targetInstruction = context => context === 'next-move' ? '选择下一段移动的终点'
-  : context === 'cover' ? '选择相邻的掩体'
-  : context === 'path' ? '选择一格移动路径' : '在地图上选择攻击目标';
+const sameTile = (point, cell) => point?.x === cell.x && point?.y === cell.y;
+const targetInstructions = { attack: '选取攻击目标', special: '选取特殊移动的落点', cover: '选取相邻掩体' };
 
 function replayUnits(frame, upcoming, time) {
   if (!upcoming || !frame) return frame?.units;
@@ -26,13 +27,17 @@ function replayUnits(frame, upcoming, time) {
   return frame.units.map(unit => {
     const next = upcoming.units.find(item => item.id === unit.id);
     if (!next || !unit.hp || !next.hp || (!unit.moving && !next.moving)) return unit;
-    return { ...unit, x: unit.x + (next.x - unit.x) * blend, y: unit.y + (next.y - unit.y) * blend };
+    return {
+      ...unit, x: unit.x + (next.x - unit.x) * blend, y: unit.y + (next.y - unit.y) * blend,
+      elevation: (unit.elevation ?? 0) + ((next.elevation ?? 0) - (unit.elevation ?? 0)) * blend,
+    };
   });
 }
 
 function replayEffects(replay, viewerId, frame, time) {
   if (!frame) return [];
   return replay.events.flatMap(event => {
+    if (event.type === 'sound') return [];
     const age = time - event.time;
     if (event.time > frame.time || age > (event.type === 'throw' ? event.flight + 0.20 : 0.42)) return [];
     const observed = replay.frames.findLast(item => item.time <= event.time + 0.001)?.views?.[viewerId];
@@ -53,19 +58,21 @@ function Choice({ active, children, ...props }) {
 function TeamScore({ match, viewer }) {
   const opponents = match.units.filter(unit => unit.team !== viewer.team);
   const competition = match.mode === 'team' ? opponents[0] : [...opponents].sort((a, b) => (match.scores[b.team] ?? 0) - (match.scores[a.team] ?? 0))[0];
-  return <div className="cqb-score" aria-label="比分">
-    <span><i/>{unitName(viewer, match.mode)} <b>{match.scores[viewer.team] ?? 0}</b></span>
-    <span aria-hidden="true" className="cqb-score-divider">/</span>
-    <span>{competition ? <><b>{match.scores[competition.team] ?? 0}</b> {unitName(competition, match.mode)}<i/></> : '—'}</span>
+  const friendly = match.scores[viewer.team] ?? 0;
+  const enemy = match.scores[competition?.team] ?? 0;
+  const share = friendly + enemy ? friendly / (friendly + enemy) : 0.5;
+  const label = `比分，${unitName(viewer, match.mode)} ${friendly} 分，${competition ? unitName(competition, match.mode) : '对手'} ${enemy} 分`;
+  return <div className="cqb-score" role="img" title={label} aria-label={label}>
+    <i/><span style={{ '--friendly-share': `${share * 100}%` }}/><i/>
   </div>;
 }
 
-function Setup({ settings, setSettings, onStart }) {
+function Setup({ settings, setSettings, maps, onStart, onEditor }) {
   const { mode, roundLimit, mapId, loadoutId, loadoutIds, humanCount } = settings;
   const [seat, setSeat] = useState(0);
   const activeSeat = Math.min(seat, humanCount - 1);
   const activeLoadout = loadoutIds[activeSeat] ?? loadoutId;
-  const map = MAPS.find(item => item.id === mapId) ?? MAPS[0];
+  const map = maps.find(item => item.id === mapId) ?? maps[0];
   const change = (field, value) => setSettings(current => ({ ...current, [field]: value }));
   const chooseLoadout = value => setSettings(current => {
     const nextLoadouts = [...current.loadoutIds];
@@ -106,7 +113,11 @@ function Setup({ settings, setSettings, onStart }) {
         </fieldset>
         <fieldset><legend>地图</legend>
           <div className="cqb-choice-row">
-            {MAPS.map(item => <Choice key={item.id} active={map.id === item.id} onClick={() => change('mapId', item.id)}>{item.name}</Choice>)}
+            {maps.map(item => <Choice key={item.id} active={map.id === item.id} onClick={() => change('mapId', item.id)}>{item.name}</Choice>)}
+          </div>
+          <div className="cqb-setup-map-tools">
+            <button type="button" className="cqb-text-button" onClick={() => onEditor()}>新建地图</button>
+            <button type="button" className="cqb-text-button" onClick={() => onEditor(map)}>在编辑器打开</button>
           </div>
         </fieldset>
         <fieldset className="cqb-loadout-field"><legend>起始配装</legend>
@@ -127,126 +138,15 @@ function Setup({ settings, setSettings, onStart }) {
 }
 
 function PlayGuide() {
-  return <details className="cqb-guide">
-    <summary>操作与计分</summary>
+  return <details className="cqb-field-guide">
+    <summary aria-label="操作说明" title="操作说明"><CommandIcon name="help"/></summary>
     <ul>
-      <li>点击空地规划移动。右键点路径，或先点「沿途快攻」，可添加移动中的快速攻击。</li>
-      <li>拖动时间线上的快攻片段，或用方向键微调起始时间。行动耗时过长时，地图会保留未走完的路线。</li>
-      <li>瞄准攻击需要保持原地，标准攻击需要先移动。切姿、切换装备和装填都会占用五秒时间线。</li>
-      <li>掩体边可进入掩体，半掩只接受蹲姿。失去视野的对手以最后位置保留两个回合。</li>
-      <li>每次击倒计一分，被击倒者下回合重新部署。到达回合上限后，得分最高者获胜。</li>
+      <li>点击地面定终点，按住 Shift 点击可接着加途经点。</li>
+      <li>右键路径或时间条打开行动菜单。拖动时间条上的动作可改变时机。</li>
+      <li>按住鼠标中键旋转，WASD 在角色附近移动视角。用地图按钮回到角色。</li>
+      <li>回放里的声波表示附近可听见的动静。最后看到的敌人位置保留两回合。</li>
     </ul>
   </details>;
-}
-
-function Planner({
-  map, plan, viewer, pace, setPace, selected, targeting, shortcut, setShortcut, fuse, setFuse,
-  onAdd, onAttack, onPathAttack, onCover, onCancel, onAdjustAttack, onDeleteAttack, onSubmit, hint, memory, visibleEnemies
-}) {
-  const projected = plan.end ?? viewer;
-  const movement = plan.segments.find(segment => segment.id === selected?.action?.id && segment.type === 'move');
-  const canSprint = (movement?.stance ?? projected.stance) === 'stand';
-  const stance = projected.stance;
-  const held = projected.weapon ?? viewer.weapon;
-  const melee = held === 'melee' && shortcut === 'held';
-  const isThrow = held === 'throwable' || shortcut === 'throwable';
-  const attackChoices = melee ? ['light', 'heavy'] : shortcut === 'held' ? ['quick', 'aimed', 'standard'] : ['quick'];
-  const gearDisabled = shortcut === 'sidearm' && held !== 'primary';
-  const reloadGear = WEAPONS.find(item => item.id === held);
-  const loadout = LOADOUTS.find(item => item.id === viewer.loadoutId);
-  const covers = coverOptions(map, projected, stance);
-  return <aside className="cqb-intel" aria-label="行动规划">
-    <div className="cqb-unit">
-      <span className="cqb-unit-icon" aria-hidden="true">◇</span>
-      <div><strong>{viewer.name}</strong><small>{loadout?.name} · {getStanceName(stance)} · 视距 {loadout?.range} 格</small></div>
-      <div className="cqb-unit-health"><strong>{Math.ceil(viewer.hp)} <small>/ {viewer.maxHp}</small></strong><meter value={viewer.hp} max={viewer.maxHp}/></div>
-    </div>
-    <div className="cqb-intel-contact">
-      <span>可见对手 <b>{visibleEnemies}</b></span>
-      <span>最后接触 <b>{memory.length}</b></span>
-    </div>
-    <div className="cqb-controls">
-      <fieldset>
-        <legend>移动方式</legend>
-        <div className="cqb-choice-row cqb-choice-row-four">
-          {PACES.map(option => <Choice key={option.id} active={pace === option.id} disabled={option.id === 'sprint' && !canSprint} onClick={() => setPace(option.id)}>{option.name}</Choice>)}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>姿态与掩体</legend>
-        <div className="cqb-choice-row cqb-choice-row-four">
-          {STANCES.map(option => <Choice key={option.id} active={stance === option.id} onClick={() => onAdd({ type: 'stance', stance: option.id })}>{option.name}</Choice>)}
-          <Choice active={Boolean(projected.cover)} disabled={!projected.cover && !covers.length}
-            onClick={() => onCover(projected.cover, covers)}>{projected.cover ? '离开掩体' : '进入掩体'}</Choice>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>切换装备</legend>
-        <div className="cqb-choice-row cqb-choice-row-four">
-          {WEAPONS.map(option => <Choice key={option.id} active={held === option.id} disabled={held === option.id} onClick={() => onAdd({ type: 'switch', weapon: option.id })}>
-            {option.name}
-            {option.id !== 'melee' && <small>{projected.ammo?.[option.id] ?? 0}</small>}
-          </Choice>)}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>攻击</legend>
-        <div className="cqb-choice-row cqb-shortcuts">
-          <Choice active={shortcut === 'held'} onClick={() => setShortcut('held')}>当前装备</Choice>
-          <Choice active={shortcut === 'sidearm'} disabled={held !== 'primary'} onClick={() => setShortcut('sidearm')}>快拔副武器</Choice>
-          <Choice active={shortcut === 'throwable'} onClick={() => setShortcut('throwable')}>快抛</Choice>
-        </div>
-        {isThrow && <label className="cqb-fuse">
-          <span>预启动 <b>{timeLabel(fuse)} 秒</b></span>
-          <input type="range" min="0" max={MAX_FUSE} step="0.1" value={fuse} aria-label="投掷物预启动时间" onChange={event => setFuse(Number(event.target.value))}/>
-        </label>}
-        <div className="cqb-choice-row">
-          {attackChoices.map(style => <Choice key={style} active={targeting?.style === style && !targeting?.moveId} disabled={gearDisabled || (style === 'standard' && !projected.moved) || (style === 'aimed' && projected.moved)} onClick={() => onAttack(style)}>{actionLabel({ type: 'attack', style })}</Choice>)}
-          {!melee && <Choice active={targeting?.context === 'path'} disabled={!plan.path.length || gearDisabled} onClick={onPathAttack}>沿途快攻</Choice>}
-          <Choice active={false} disabled={!reloadGear?.reload || projected.ammo[held] === reloadGear.magazine} onClick={() => onAdd({ type: 'reload' })}>装填</Choice>
-        </div>
-      </fieldset>
-      {selected?.attack && !targeting && <div className="cqb-attack-detail">
-        <div><strong>{selected.attack.weapon === 'throwable' ? '快抛' : '移动快攻'}</strong><small>目标 {coordinate(selected.attack.target.x, selected.attack.target.y)}</small></div>
-        <button type="button" className="cqb-text-button" onClick={onAdjustAttack}>改目标</button>
-        <button type="button" className="cqb-text-button" onClick={onDeleteAttack}>移除</button>
-      </div>}
-      {selected?.attack?.weapon === 'throwable' && !targeting && <label className="cqb-fuse">
-        <span>片段预启动 <b>{timeLabel(selected.attack.fuse ?? 0)} 秒</b></span>
-        <input type="range" min="0" max={MAX_FUSE} step="0.1" value={selected.attack.fuse ?? 0}
-          aria-label="移动快抛片段预启动时间" onChange={event => onAdjustAttack(Number(event.target.value))}/>
-      </label>}
-      {targeting && <div className="cqb-target-prompt"><span>{targetInstruction(targeting.context)}</span><button type="button" className="cqb-text-button" onClick={onCancel}>取消</button></div>}
-      {plan.segments.some(segment => segment.truncated) && <p className="cqb-hint">虚线路段超出回合时间，本回合只能走到实线终点。</p>}
-      {hint && <p className="cqb-hint" role="status">{hint}</p>}
-      {!!plan.errors?.length && <ul className="cqb-errors" aria-label="行动校验">{[...new Set(plan.errors)].map(message => <li key={message}>{message}</li>)}</ul>}
-    </div>
-    <div className="cqb-plan-commit">
-      <button type="button" className="cqb-primary" data-testid="cqb-plan-submit" disabled={!plan.valid || Boolean(targeting)} onClick={onSubmit}>
-        {plan.segments?.length ? '提交行动' : '本回合待命'} <span aria-hidden="true">↗</span>
-      </button>
-    </div>
-  </aside>;
-}
-
-function ReplayPanel({ time, playing, setPlaying, seek, onFinish, viewer, frame }) {
-  const current = frame?.units.find(unit => unit.id === viewer.id) ?? viewer;
-  return <aside className="cqb-intel cqb-replay" aria-label="回放控制">
-    <div className="cqb-unit">
-      <span className="cqb-unit-icon" aria-hidden="true">▷</span>
-      <div><strong>同步回放</strong><small>{viewer.name}的视角</small></div>
-      <div className="cqb-unit-health"><strong>{Math.ceil(current.hp)} <small>/ {current.maxHp}</small></strong><meter value={current.hp} max={current.maxHp}/></div>
-    </div>
-    <div className="cqb-replay-controls">
-      <label><span>播放进度 <b>{timeLabel(time)} 秒</b></span><input type="range" min="0" max={TURN_SECONDS} step="0.05" value={time} aria-label="回放进度"
-        onChange={event => seek(Number(event.target.value))}/></label>
-      <div className="cqb-choice-row">
-        <button type="button" className="cqb-choice" onClick={() => setPlaying(value => !value)}>{playing ? '暂停' : '播放'}</button>
-        <button type="button" className="cqb-choice" onClick={() => seek(0)}>重看</button>
-      </div>
-    </div>
-    <div className="cqb-plan-commit"><button type="button" className="cqb-primary" data-testid="cqb-skip-replay" onClick={onFinish}>结束回放 <span aria-hidden="true">↗</span></button></div>
-  </aside>;
 }
 
 function Result({ match, viewer, onRestart }) {
@@ -275,18 +175,42 @@ function ExitDialog({ onStay, onExit }) {
   </dialog>;
 }
 
+function gearAt(viewer, plan, time) {
+  const reached = plan.segments.filter(segment => !segment.invalid && segment.end <= time + 0.0001);
+  const posture = reached.findLast(segment => segment.endStance || segment.type === 'stance');
+  return {
+    weapon: reached.findLast(segment => segment.type === 'switch')?.weapon ?? viewer.weapon,
+    stance: posture?.endStance ?? posture?.stance ?? viewer.stance,
+  };
+}
+
+function soundCuesAt(replay, frame, viewerId, map, time) {
+  if (!frame) return [];
+  const cues = new Map();
+  for (const event of replay.events) {
+    const age = time - event.time;
+    if (event.type !== 'sound' || age < 0 || age > 0.8) continue;
+    const listener = replay.frames.findLast(item => item.time <= event.time + 0.001)?.units.find(unit => unit.id === viewerId);
+    const cue = audibleSound(map, listener, event);
+    if (!cue) continue;
+    cues.set(cue.id, { ...cue, age, kind: event.sound, strength: event.sound === 'step' ? 0.6 : 1 });
+  }
+  return [...cues.values()];
+}
+
 export default function CqbGame() {
   const [settings, setSettings] = useState({ mode: 'team', roundLimit: 10, humanCount: 1, mapId: MAPS[0].id, loadoutId: LOADOUTS[0].id, loadoutIds: [] });
+  const [customMaps, setCustomMaps] = useState(() => readCustomMaps());
+  const [editor, setEditor] = useState(null);
   const [match, setMatch] = useState(null);
   const [phase, setPhase] = useState('planning');
   const [activeId, setActiveId] = useState(null);
   const [drafts, setDrafts] = useState({});
-  const [pace, setPace] = useState('alert');
-  const [shortcut, setShortcut] = useState('held');
-  const [fuse, setFuse] = useState(0);
-  const [select, setSelect] = useState(null);
+  const [cursor, setCursor] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [menu, setMenu] = useState(null);
   const [targeting, setTargeting] = useState(null);
-  const [hint, setHint] = useState('');
+  const [fuse, setFuse] = useState(0);
   const [replay, setReplay] = useState(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -294,32 +218,40 @@ export default function CqbGame() {
   const [confirmExit, setConfirmExit] = useState(false);
   const serial = useRef(0);
   const timer = useRef(0);
-  const boardRef = useRef(null);
-  const actions = drafts[activeId]?.actions ?? EMPTY_ACTIONS;
+  const menuTrigger = useRef(null);
+
+  const maps = useMemo(() => [...MAPS, ...customMaps], [customMaps]);
+  const draft = drafts[activeId] ?? EMPTY_DRAFT;
   const viewer = match?.units.find(unit => unit.id === activeId) ?? match?.units[0];
-  const plan = useMemo(() => match && viewer ? compilePlan(match, viewer.id, { actions }) : null, [match, viewer, actions]);
+  const plan = useMemo(() => match && viewer ? compilePlan(match, viewer.id, draft) : null, [match, viewer, draft]);
   const baseView = useMemo(() => match && viewer ? visibilityFor(match, viewer.id) : null, [match, viewer]);
-  const selectedAction = actions.find(action => action.id === select?.actionId);
-  const selectedAttack = selectedAction?.attacks?.find(attack => attack.id === select.attackId);
   const isReplay = phase === 'replay';
+  const planning = Boolean(match && !match.outcome && phase === 'planning');
+  const playingField = Boolean(match && !match.outcome && phase !== 'handoff');
   const frameIndex = isReplay && replay ? replay.frames.findLastIndex(item => item.time <= time + 0.001) : -1;
   const frame = replay?.frames[frameIndex];
   const view = frame?.views?.[viewer?.id] ?? baseView;
   const visibleUnits = (replayUnits(frame, replay?.frames[frameIndex + 1], time) ?? match?.units ?? [])
     .filter(unit => unit.id === viewer?.id || (view?.visibleIds ?? []).includes(unit.id));
-  const visibleEnemies = visibleUnits.filter(unit => unit.hp > 0 && unit.team !== viewer?.team).length;
-  const memory = view?.memory ?? [];
-  const visibleCells = useMemo(() => view?.tiles ? new Set(view.tiles.map(tile => typeof tile === 'string' ? tile : `${tile.x},${tile.y}`)) : undefined, [view]);
+  const visibleCells = useMemo(() => view?.tiles ? new Set(view.tiles) : undefined, [view]);
   const effects = viewer && replay ? replayEffects(replay, viewer.id, frame, time) : [];
-  const movements = phase === 'planning' ? (plan?.segments ?? []).filter(segment => segment.type === 'move') : [];
-  const path = movements.flatMap(segment => segment.path.map((tile, index) => ({
-    ...tile, from: segment.path[index - 1] ?? segment.from
-  })));
-  const pathAttacks = movements.flatMap(segment => segment.attacks.map(attack => ({
+  const soundCues = viewer && replay ? soundCuesAt(replay, frame, viewer.id, match.map, time) : [];
+  const path = useMemo(() => {
+    if (!plan || !planning) return [];
+    const marked = new Set(draft.actions.flatMap(action => [action, ...(action.waypoints ?? [])])
+      .filter(tile => Number.isInteger(tile.x)).map(tile => `${tile.x},${tile.y}`));
+    return plan.path.map(tile => ({ ...tile, waypoint: marked.has(`${tile.x},${tile.y}`) }));
+  }, [draft, plan, planning]);
+  const pathAttacks = useMemo(() => planning ? plan.segments.flatMap(segment => (segment.attacks ?? []).map(attack => ({
     ...attack,
     points: [attack.from, ...segment.path.filter(tile => tile.reachable && tile.end > attack.start && tile.end < attack.end), attack.to]
-  })));
-  const id = () => String(++serial.current);
+  }))) : [], [plan, planning]);
+  const selected = draft.edits.find(edit => edit.id === menu?.selectedId);
+  const menuGear = menu && plan ? gearAt(viewer, plan, menu.at) : null;
+  const menuEntries = menu ? commandOptions(menu.level, {
+    ...menuGear, equipment: menu.equipment, selected, selectedRoute: menu.anchor?.actionId ?? menu.routeId,
+  }) : [];
+  const nextId = () => String(++serial.current);
 
   useEffect(() => {
     if (!playing || !isReplay) return;
@@ -336,28 +268,68 @@ export default function CqbGame() {
     return () => cancelAnimationFrame(request);
   }, [playing, isReplay]);
 
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    menuTrigger.current?.focus({ preventScroll: true });
+    menuTrigger.current = null;
+  }, []);
+
+  function updateDraft(update) {
+    setDrafts(current => ({ ...current, [viewer.id]: update(current[viewer.id] ?? EMPTY_DRAFT) }));
+  }
+
+  function patchEdit(id, update) {
+    updateDraft(current => ({
+      ...current,
+      edits: current.edits.map(edit => edit.id === id ? update(edit) : edit)
+    }));
+  }
+
+  function removeEdit(id) {
+    updateDraft(current => ({ ...current, edits: current.edits.filter(edit => edit.id !== id) }));
+    if (selectedId === id) setSelectedId(null);
+  }
+
+  const cancelTarget = useCallback(() => {
+    if (!targeting || !viewer) return;
+    const { id, previous, inserting } = targeting;
+    if (inserting) {
+      setDrafts(current => {
+        const active = current[viewer.id] ?? EMPTY_DRAFT;
+        return {
+          ...current,
+          [viewer.id]: {
+            ...active, edits: previous
+              ? active.edits.map(edit => edit.id === id ? previous : edit)
+              : active.edits.filter(edit => edit.id !== id),
+          }
+        };
+      });
+      setSelectedId(previous?.id ?? null);
+    }
+    setTargeting(null);
+  }, [targeting, viewer]);
+
   useEffect(() => {
-    if (targeting && window.matchMedia('(max-width: 670px)').matches) {
-      boardRef.current?.scrollIntoView({ block: 'nearest' });
-    }
     if (!targeting) return;
-    function cancelTargeting(event) {
-      if (event.key === 'Escape') setTargeting(null);
-    }
-    window.addEventListener('keydown', cancelTargeting);
-    return () => window.removeEventListener('keydown', cancelTargeting);
-  }, [targeting]);
+    const handleEscape = event => { if (event.key === 'Escape' && !event.defaultPrevented) cancelTarget(); };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [targeting, cancelTarget]);
+
+  function selectTime(at, editId) {
+    setCursor(at);
+    setSelectedId(editId ?? null);
+  }
 
   function clearSelection() {
-    setSelect(null);
+    selectTime(null);
     setTargeting(null);
-    setHint('');
+    closeMenu();
   }
 
   function openPlanner(unitId, shield) {
     clearSelection();
-    setPace('alert');
-    setShortcut('held');
     setFuse(0);
     if (shield) {
       setHandoff({ id: unitId, phase: 'planning' });
@@ -369,147 +341,174 @@ export default function CqbGame() {
   }
 
   function start() {
-    const next = createMatch({ ...settings, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+    const map = maps.find(item => item.id === settings.mapId) ?? maps[0];
+    const next = createMatch({ ...settings, map, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
     setMatch(next);
     setDrafts({});
     openPlanner(next.units.find(unit => unit.human)?.id ?? next.units[0].id, false);
   }
 
-  function setActions(update) {
-    setDrafts(current => ({ ...current, [viewer.id]: { actions: update(current[viewer.id]?.actions ?? []) } }));
+  function saveMap(map) {
+    const next = [...customMaps.filter(item => item.id !== map.id), map];
+    if (!writeCustomMaps(next)) return false;
+    setCustomMaps(next);
+    setSettings(current => ({ ...current, mapId: map.id }));
+    setEditor(null);
+    return true;
   }
 
-  function addAction(source) {
-    if (source.type === 'stance' && source.stance === plan.end.stance) return;
-    const action = { ...source, id: id() };
-    setActions(items => [...items, action]);
-    setSelect({ actionId: action.id });
-    setHint('');
-    setTargeting(null);
-    if (source.type === 'switch') setShortcut('held');
-    if (source.type === 'stance' && source.stance !== 'stand' && pace === 'sprint') setPace('run');
+  function deleteMap(id) {
+    const next = customMaps.filter(item => item.id !== id);
+    if (!writeCustomMaps(next)) return false;
+    setCustomMaps(next);
+    if (settings.mapId === id) setSettings(current => ({ ...current, mapId: MAPS[0].id }));
+    setEditor(null);
+    return true;
   }
 
-  function attackOptions() {
-    if (shortcut === 'sidearm') return { weapon: 'sidearm', quickSidearm: true };
-    if (shortcut === 'throwable') return { weapon: 'throwable', fuse };
-    return { weapon: plan.end.weapon, fuse };
-  }
-
-  function updateAttack(moveId, attackId, changes) {
-    setActions(items => items.map(action => action.id === moveId ? {
-      ...action, attacks: action.attacks.map(attack => attack.id === attackId ? { ...attack, ...changes } : attack)
-    } : action));
-  }
-
-  function pathContext(cell) {
-    if (phase !== 'planning') return;
-    const step = path.find(tile => tile.x === cell.x && tile.y === cell.y && tile.actionId === selectedAction?.id)
-      ?? path.find(tile => tile.x === cell.x && tile.y === cell.y);
-    if (!step || step.reachable === false) {
-      setHint('先选择时间线内可到达的移动格。');
-      return;
-    }
-    const move = actions.find(action => action.id === step.actionId);
-    const segment = plan.segments.find(item => item.id === step.actionId);
-    if (!move || !segment) return;
-    const loadout = LOADOUTS.find(item => item.id === viewer.loadoutId);
-    if ((move.attacks?.length ?? 0) >= (loadout?.moveAttacks ?? 1)) {
-      setHint('该移动段的快速攻击槽已用完。');
-      return;
-    }
-    const options = attackOptions();
-    if (shortcut === 'held') options.weapon = segment.weapon ?? plan.end.weapon;
-    if (options.weapon === 'melee') {
-      setHint('近战武器使用轻击或重击。');
-      return;
-    }
-    setTargeting({ ...options, style: 'quick', moveId: move.id, offset: Math.max(0, step.start - segment.start) });
-    setHint('');
-  }
-
-  function selectTile(cell) {
-    if (phase !== 'planning') return;
-    if (targeting?.context === 'path') {
-      pathContext(cell);
-      return;
-    }
-    if (targeting?.context === 'cover') {
-      const cover = coverOptions(match.map, plan.end, plan.end.stance).find(tile => tile.x === cell.x && tile.y === cell.y);
-      if (cover) addAction({ type: 'cover', enabled: true, target: cover });
-      else setHint('请选择终点相邻的可用掩体。');
-      return;
-    }
-    if (targeting && targeting.context !== 'next-move') {
-      const { moveId, attackId, offset, ...options } = targeting;
+  function selectTile(cell, gesture = {}) {
+    if (!planning) return;
+    if (targeting) {
+      if (targeting.cells && !targeting.cells.some(candidate => sameTile(candidate, cell))) return;
       const target = { x: cell.x, y: cell.y };
-      if (moveId) {
-        const attack = { ...options, id: attackId ?? id(), offset, target };
-        if (attackId) updateAttack(moveId, attackId, { target });
-        else setActions(items => items.map(action => action.id === moveId ? { ...action, attacks: [...(action.attacks ?? []), attack] } : action));
-        setSelect({ actionId: moveId, attackId: attack.id });
-      } else {
-        addAction({ ...options, type: 'attack', target });
-      }
+      patchEdit(targeting.id, edit => ({ ...edit, target, ...(targeting.throwable ? { fuse } : {}) }));
       setTargeting(null);
-      setHint('');
       return;
     }
-    if (isObstacle(tileAt(match.map, cell.x, cell.y) ?? cell)) {
-      setHint('此格被障碍占据。可移到相邻空格再进入掩体。');
-      return;
-    }
-    const last = actions.at(-1);
-    const move = targeting?.context === 'next-move' ? null
-      : selectedAction?.type === 'move' ? selectedAction : last?.type === 'move' ? last : null;
-    if (move) {
-      setActions(items => items.map(action => action.id === move.id ? { ...action, x: cell.x, y: cell.y } : action));
-      setSelect({ actionId: move.id });
-      setHint('');
-    } else {
-      if (plan.end.x === cell.x && plan.end.y === cell.y) return;
-      addAction({ type: 'move', x: cell.x, y: cell.y, pace, attacks: [] });
-    }
-  }
-
-  function choosePace(value) {
-    setPace(value);
-    setHint('');
-    if (selectedAction?.type === 'move') {
-      setActions(items => items.map(action => action.id === selectedAction.id ? { ...action, pace: value } : action));
-    }
-  }
-
-  function chooseAction(actionId, attackId) {
-    setSelect({ actionId, attackId });
-    setHint('');
-    const move = actions.find(action => action.id === actionId && action.type === 'move');
-    if (move) setPace(move.pace);
-  }
-
-  function moveAction(actionId, by) {
-    setActions(items => {
-      const index = items.findIndex(action => action.id === actionId);
-      const target = index + by;
-      if (index < 0 || target < 0 || target >= items.length) return items;
-      const reordered = [...items];
-      [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
-      return reordered;
+    if (cell.type && cell.type !== 'floor') return;
+    const lastMove = draft.actions.findLast(item => item.type === 'move');
+    if ((!lastMove && sameTile(viewer, cell)) || sameTile(lastMove, cell)) return;
+    const destination = { x: cell.x, y: cell.y };
+    const routeId = lastMove?.id ?? nextId();
+    updateDraft(current => {
+      if (!lastMove) return { ...current, actions: [...current.actions, { id: routeId, type: 'move', ...destination, pace: 'alert' }] };
+      const waypoints = lastMove.waypoints ?? [];
+      return {
+        ...current,
+        actions: current.actions.map(action => action.id === routeId
+          ? { ...action, ...destination, waypoints: gesture.shiftKey ? [...waypoints, { x: action.x, y: action.y }] : waypoints }
+          : action)
+      };
     });
-    setHint('');
+    selectTime(null);
   }
 
-  function adjustAttack(value) {
-    if (typeof value === 'number') {
-      updateAttack(selectedAction.id, selectedAttack.id, { fuse: value });
+  function openMenu(point, level = 'main', extra = {}) {
+    if (!planning || targeting) return;
+    const at = Math.min(TURN_SECONDS, Math.max(0, point.at ?? plan.duration));
+    menuTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    selectTime(at, point.selectedId);
+    setMenu({
+      x: point.x ?? window.innerWidth / 2,
+      y: point.y ?? window.innerHeight / 2,
+      level, at, anchor: point.anchor, routeId: point.routeId, selectedId: point.selectedId, ...extra,
+    });
+  }
+
+  function pathContext(cell, gesture = {}) {
+    if (!planning || targeting) return;
+    const step = gesture.routeStep ?? path.findLast(tile => sameTile(tile, cell));
+    const start = sameTile(viewer, cell) && plan.segments.find(segment => segment.routeId && segment.from);
+    if (!step && !start) return;
+    const at = step ? step.time ?? step.end : start.start;
+    const discrete = !step || step.fraction == null || step.fraction >= 0.96;
+    const anchor = discrete ? { actionId: step?.actionId ?? start.routeId, stepIndex: step?.stepIndex ?? -1 } : undefined;
+    openMenu({
+      x: gesture.clientX, y: gesture.clientY, at, anchor, routeId: step?.actionId ?? start?.routeId,
+    });
+  }
+
+  function hudMenu(event, level, extra) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const at = cursor ?? 0;
+    const active = gearAt(viewer, plan, at);
+    const currentEdit = draft.edits.find(edit => edit.id === selectedId);
+    const matching = currentEdit?.type === (level === 'stance' ? 'stance' : 'switch');
+    const section = level === 'equipment' && extra.equipment === active.weapon && !['primary', 'sidearm'].includes(active.weapon)
+      ? 'attack' : level;
+    openMenu({ x: rect.right, y: rect.top + rect.height / 2, at, selectedId: matching ? currentEdit.id : undefined },
+      section, { ...extra, direct: true });
+  }
+
+  function targetOptions(entry) {
+    const from = plan.segments.find(segment => segment.id === entry.id && segment.special)?.from
+      ?? plan.path.findLast(tile => tile.reachable && tile.end <= menu.at + 0.0001) ?? viewer;
+    if (entry.type === 'special') return specialTargets(match.map, from, entry.special);
+    if (entry.type === 'cover' && entry.enabled) return coverOptions(match.map, from, menuGear.stance);
+    return undefined;
+  }
+
+  function appendOrder(order, previous) {
+    const id = previous?.id ?? nextId();
+    const position = previous
+      ? { at: previous.at, anchor: previous.anchor }
+      : { at: menu.at, anchor: menu.anchor };
+    const entry = { id, ...position, ...order };
+    if (previous?.target) entry.target = previous.target;
+    const cells = targetOptions(entry);
+    if (entry.target && cells && !cells.some(cell => sameTile(cell, entry.target))) delete entry.target;
+    const needsTarget = (entry.type === 'attack' || (entry.type === 'special' && cells?.length > 0) || cells?.length > 1) && !entry.target;
+    const throwable = entry.type === 'attack' && (entry.weapon ?? menuGear.weapon) === 'throwable';
+    if (throwable) entry.fuse = previous?.fuse ?? 0;
+    updateDraft(current => ({
+      ...current,
+      edits: previous ? current.edits.map(edit => edit.id === id ? entry : edit) : [...current.edits, entry]
+    }));
+    selectTime(menu.at, id);
+    if (needsTarget) {
+      setFuse(entry.fuse ?? 0);
+      setTargeting({ id, type: entry.type, throwable, inserting: true, previous, cells });
+    }
+    closeMenu();
+  }
+
+  function chooseCommand(choice) {
+    if (menu.level === 'main') {
+      setMenu(current => ({ ...current, level: choice.id, title: choice.label }));
       return;
     }
-    setTargeting({ ...selectedAttack, moveId: selectedAction.id, attackId: selectedAttack.id });
+    if (choice.id === 'clear') {
+      updateDraft(() => EMPTY_DRAFT);
+      clearSelection();
+      return;
+    }
+    if (choice.id === 'remove') {
+      if (selected) removeEdit(selected.id);
+      else {
+        const routeId = menu.anchor?.actionId ?? menu.routeId;
+        updateDraft(current => ({
+          actions: current.actions.filter(action => action.id !== routeId),
+          edits: current.edits.filter(edit => edit.anchor?.actionId !== routeId),
+        }));
+      }
+      closeMenu();
+      return;
+    }
+    if (choice.id === 'retarget' && selected) {
+      const cells = targetOptions(selected);
+      if (cells?.length === 0) { closeMenu(); return; }
+      setTargeting({
+        id: selected.id, type: selected.type, inserting: true, previous: selected,
+        throwable: selected.type === 'attack' && (selected.weapon ?? menuGear.weapon) === 'throwable',
+        cells,
+      });
+      setFuse(selected.fuse ?? 0);
+      closeMenu();
+      return;
+    }
+    const operation = choice.order;
+    appendOrder(operation, operation.type === selected?.type ? selected : null);
+  }
+
+  function dragEdit(id, seconds) {
+    const at = Math.round(seconds * 20) / 20;
+    patchEdit(id, ({ anchor, ...edit }) => ({ ...edit, at }));
+    selectTime(at, id);
   }
 
   function submit() {
     if (!plan.valid || targeting) return;
-    const ready = { ...drafts, [viewer.id]: { actions } };
+    const ready = { ...drafts, [viewer.id]: draft };
     const humans = match.units.filter(unit => unit.human && unit.hp > 0);
     const waiting = humans.find(unit => !ready[unit.id]);
     setDrafts(ready);
@@ -572,17 +571,34 @@ export default function CqbGame() {
     setReplay(null);
     setHandoff(null);
     setConfirmExit(false);
+    clearSelection();
   }
 
-  return <div className="cqb-app">
+  const selectedTarget = draft.edits.find(edit => edit.id === selectedId)?.target;
+  const selectedEnd = plan?.segments.find(segment => segment.id === selectedId && !segment.invalid)?.end;
+  const displayUnit = isReplay ? frame?.units.find(unit => unit.id === viewer.id) ?? viewer
+    : plan && viewer ? { ...plan.end, ...gearAt(viewer, plan, selectedEnd ?? cursor ?? 0) } : viewer;
+
+  return <div className={`cqb-app${playingField ? ' cqb-in-match' : ''}`}>
     <header className="cqb-site-header">
       <div className="cqb-wrap">
-        <a href="/" className="cqb-home"><span aria-hidden="true">‹</span>返回大厅</a>
-        {match && <span className="cqb-site-name"><i/>交界行动</span>}
-        {match && !match.outcome && <button type="button" className="cqb-text-button" onClick={() => setConfirmExit(true)}>退出对局</button>}
+        <a href="/" className="cqb-home"><CommandIcon name="back"/>返回大厅</a>
+        {playingField && <>
+          <div className="cqb-field-round" title={`${PHASE_LABELS[phase]} · 第 ${match.round} 回合`}>
+            <h1>{match.map.name}</h1>
+            <strong className="cqb-sr" data-testid="cqb-round">{slotValue(match.round)} / {slotValue(match.roundLimit)}</strong>
+            <i className="cqb-round-ring" aria-hidden="true" style={{ '--round-fill': `${match.round / match.roundLimit * 100}%` }}/>
+          </div>
+          <TeamScore match={match} viewer={viewer}/>
+          <PlayGuide/>
+        </>}
+        {match && !match.outcome && <button type="button" className="cqb-icon-exit cqb-text-button" aria-label="退出对局" title="退出对局"
+          onClick={() => setConfirmExit(true)}><CommandIcon name="close"/></button>}
       </div>
     </header>
-    {!match && <Setup settings={settings} setSettings={setSettings} onStart={start}/>}
+    {!match && !editor && <Setup settings={settings} setSettings={setSettings} maps={maps} onStart={start} onEditor={map => setEditor({ map })}/>}
+    {!match && editor && <MapEditor initialMap={editor.map} onSave={saveMap} onCancel={() => setEditor(null)}
+      onDelete={customMaps.some(map => map.id === editor.map?.id) ? () => deleteMap(editor.map.id) : undefined}/>}
     {match?.outcome && <Result match={match} viewer={viewer} onRestart={reset}/>}
     {match && !match.outcome && phase === 'handoff' && <main className="cqb-wrap cqb-handoff">
       <div>
@@ -591,57 +607,38 @@ export default function CqbGame() {
         <button type="button" className="cqb-primary" onClick={acceptHandoff}>{handoff.phase === 'planning' ? '开始规划' : '查看回放'} <span aria-hidden="true">↗</span></button>
       </div>
     </main>}
-    {match && !match.outcome && phase !== 'handoff' && <main className="cqb-wrap cqb-workspace">
-      <header className="cqb-match-header">
-        <div className="cqb-match-title"><p>{match.mode === 'ffa' ? '个人乱斗' : '分组对抗'}</p><h1>{match.map.name}</h1></div>
-        <TeamScore match={match} viewer={viewer}/>
-        <div className="cqb-match-round">
-          <p>{PHASE_LABELS[phase]} · 回合</p>
-          <strong data-testid="cqb-round">{slotValue(match.round)} <small>/ {slotValue(match.roundLimit)}</small></strong>
-        </div>
-      </header>
-      <div className="cqb-board-layout">
-        <section className="cqb-board" ref={boardRef} aria-label="战术场地">
-          <TacticalMap map={match.map} units={visibleUnits} selectedUnitId={viewer.id} visibleCells={visibleCells} memories={memory}
-            path={path} pathOrigin={viewer} pathAttacks={pathAttacks} target={selectedAttack?.target ?? selectedAction?.target} effects={effects} time={time}
-            onTileSelect={selectTile} onTileContext={pathContext} disabled={isReplay}/>
-          <div className="cqb-map-caption">
-            <span><i/>己方</span><span><i/>可见对手</span><span><i/>最后位置</span>
-            <small>{isReplay ? '当前玩家视角' : targeting ? targetInstruction(targeting.context) : '点击空格规划移动'}</small>
-          </div>
-        </section>
-        {isReplay ? <ReplayPanel time={time} playing={playing} setPlaying={setPlaying} seek={seek} onFinish={finishReplay} viewer={viewer} frame={frame}/>
-          : <Planner map={match.map} plan={plan} viewer={viewer} pace={pace} setPace={choosePace} selected={{ action: selectedAction, attack: selectedAttack }}
-            targeting={targeting} shortcut={shortcut} setShortcut={setShortcut} fuse={fuse} setFuse={setFuse}
-            onAdd={addAction} onAttack={style => { setTargeting({ ...attackOptions(), style }); setHint(''); }}
-            onPathAttack={() => { setTargeting({ context: 'path' }); setHint(''); }}
-            onCover={(cover, options) => {
-              if (cover || options.length === 1) addAction({ type: 'cover', enabled: !cover, target: options[0] });
-              else setTargeting({ context: 'cover' });
-            }}
-            onCancel={() => setTargeting(null)} onAdjustAttack={adjustAttack}
-            onDeleteAttack={() => {
-              setActions(items => items.map(action => action.id === selectedAction.id ? { ...action, attacks: action.attacks.filter(attack => attack.id !== selectedAttack.id) } : action));
-              setSelect({ actionId: selectedAction.id });
-            }}
-            onSubmit={submit} hint={hint} memory={memory} visibleEnemies={visibleEnemies}/>}
-      </div>
-      <Timeline actions={actions} segments={plan?.segments ?? []} duration={plan?.duration ?? 0} total={TURN_SECONDS}
-        playhead={isReplay ? time : undefined} selectedId={select?.attackId ?? select?.actionId} onSelect={chooseAction}
-        onOffset={(actionId, attackId, offset) => updateAttack(actionId, attackId, { offset })}
-        onReorder={moveAction}
-        onRemove={actionId => { setActions(items => items.filter(action => action.id !== actionId)); clearSelection(); }}
-        onClear={() => { setActions(() => []); clearSelection(); }} busy={isReplay}/>
-      {phase === 'planning' && !targeting && <div className="cqb-timeline-tools">
-        <button type="button" className="cqb-choice" disabled={plan.duration > TURN_SECONDS - 0.5}
-          onClick={() => addAction({ type: 'wait', duration: 0.5 })}>待命 0.5 秒</button>
-        {actions.at(-1)?.type === 'move' && <button type="button" className="cqb-choice" onClick={() => {
-          setSelect(null);
-          setTargeting({ context: 'next-move' });
-        }}>追加移动段</button>}
+    {playingField && <main className="cqb-command-field">
+      <section className="cqb-field-map" aria-label="战术场地">
+        <TacticalMap map={match.map} units={visibleUnits} selectedUnitId={viewer.id}
+          visibleCells={visibleCells} memories={view?.memory} path={path} pathOrigin={viewer}
+          pathAttacks={pathAttacks} target={selectedTarget} effects={effects} soundCues={soundCues} time={time}
+          targetTiles={targeting?.cells}
+          onTileSelect={selectTile} onTileContext={pathContext} disabled={isReplay}
+          freeCamera allowObstacles={targeting?.type === 'attack' || targeting?.type === 'cover'}/>
+      </section>
+      <CommandHud unit={displayUnit} loadout={LOADOUTS.find(item => item.id === viewer.loadoutId)}
+        planning={planning} onStance={event => hudMenu(event, 'stance', { title: '切换姿态' })}
+        onEquipment={(event, equipment) => hudMenu(event, 'equipment', { equipment, title: '装备' })}/>
+      {planning && targeting && <div className="cqb-target-toast" role="status">
+        <span>{targetInstructions[targeting.type]}</span>
+        {targeting.throwable && <label>预启动
+          <input type="range" min="0" max={MAX_FUSE} step="0.1" value={fuse} aria-label="投掷物预启动时间"
+            onChange={event => {
+              const value = Number(event.target.value);
+              setFuse(value);
+              if (targeting.inserting) patchEdit(targeting.id, edit => ({ ...edit, fuse: value }));
+            }}/>
+          <strong>{fuse.toFixed(1)} 秒</strong>
+        </label>}
+        <button type="button" className="cqb-hud-button" onClick={cancelTarget} aria-label="取消选取"><CommandIcon name="close"/></button>
       </div>}
-      <PlayGuide/>
+      {planning && !targeting && plan.errors.length > 0 && <div className="cqb-plan-warning" role="status">{plan.errors[0]}</div>}
+      <Timeline plan={plan} edits={draft.edits} total={TURN_SECONDS} cursor={cursor} selectedId={selectedId}
+        onSelect={selectTime} onContext={openMenu} onTimeEdit={dragEdit} onSubmit={submit} canSubmit={plan.valid && !targeting}
+        replay={isReplay} playing={playing} time={time} onSeek={seek} onFinish={finishReplay} onTogglePlay={() => setPlaying(value => !value)}/>
     </main>}
+    {menu && menuEntries.length > 0 && <RadialMenu menu={menu} entries={menuEntries} onSelect={chooseCommand} onClose={closeMenu}
+      onBack={menu.level !== 'main' && !menu.direct ? () => setMenu(current => ({ ...current, level: 'main', title: undefined })) : undefined}/>}
     {confirmExit && <ExitDialog onStay={() => setConfirmExit(false)} onExit={reset}/>}
   </div>;
 }

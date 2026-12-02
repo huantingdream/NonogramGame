@@ -23,11 +23,16 @@
 
 .cqb-map__surface {
   outline: none;
-  cursor: crosshair;
+  cursor: default;
   touch-action: manipulation;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+
+.cqb-map__surface[data-tile-ready] { cursor: crosshair; }
+.cqb-map__surface[data-camera-pan] { cursor: grab; touch-action: none; }
+.cqb-map__surface[data-camera-dragging] { cursor: grabbing; }
+.cqb-map[data-free-camera] .cqb-map__surface { touch-action: none; }
 
 .cqb-map__surface:focus-visible {
   box-shadow: inset 0 0 0 2px #8bf1e5;
@@ -115,6 +120,7 @@
   gap: 1px;
   padding: 2px 3px;
   pointer-events: auto;
+  margin-inline-start: auto;
 }
 
 .cqb-map__button {
@@ -134,9 +140,20 @@
 .cqb-map__button svg { width: 17px; height: 17px; }
 .cqb-map__button:hover { color: #efffff; background: #42636e73; }
 .cqb-map__button:focus-visible { outline: 1px solid #8bf1e5; }
+.cqb-map__button[aria-pressed="true"] { color: #a5fff4; background: #376364; }
 .cqb-map__button:disabled { color: #69808076; background: transparent; cursor: default; }
 .cqb-map__separator { width: 1px; height: 14px; margin: 0 3px; background: #5a767763; }
 .cqb-map__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.cqb-map[data-free-camera] .cqb-map__footer {
+  top: 68px;
+  right: 15px;
+  bottom: auto;
+  left: auto;
+}
+.cqb-map[data-free-camera] .cqb-map__controls { flex-direction: column; }
+.cqb-map[data-free-camera] .cqb-map__separator { width: 14px; height: 1px; margin: 3px 0; }
+.cqb-map[data-free-camera] .cqb-map__tile { display: none; }
 
 @media (max-width: 560px) {
   .cqb-map { min-height: 310px; height: clamp(325px, 53vh, 440px); }
@@ -145,6 +162,13 @@
   .cqb-map__tile { gap: 5px; padding: 0 6px; font-size: 10px; }
   .cqb-map__separator { margin: 0 1px; }
   .cqb-map__button { width: 25px; }
+  .cqb-map[data-free-camera] .cqb-map__footer { top: 60px; right: 9px; }
+}
+
+@media (max-height: 480px) {
+  .cqb-map[data-free-camera] .cqb-map__footer { top: 12px; right: 58px; }
+  .cqb-map[data-free-camera] .cqb-map__controls { flex-direction: row; }
+  .cqb-map[data-free-camera] .cqb-map__separator { width: 1px; height: 14px; margin: 0 3px; }
 }
 
 @media (max-width: 355px) {

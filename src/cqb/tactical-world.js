@@ -10,7 +10,11 @@ const COLORS = {
 };
 const TEAM_COLORS = [0x67e2db, 0xf38c7e, 0xe3c382, 0xb3a3f5, 0x93d6a0, 0x91baf7];
 const TILE_HEIGHT = { floor: 0, wall: 1.51, full: 1.16, half: .58 };
-const ORBIT_RADIUS = 24;
+const ORBIT_RADIUS = 34;
+const SOUND_COLORS = { step: 0x8ce5f1, attack: 0xffb96c, throw: 0xffcc90, burst: 0xf3a4d9 };
+const DEFAULT_EDITOR_COLOR = 0x77e3e5;
+
+export const DEFAULT_TILT = .79;
 
 const box = new THREE.BoxGeometry();
 const sphere = new THREE.IcosahedronGeometry(.5, 1);
@@ -46,6 +50,12 @@ function sameCell(a, b) {
 function tileColor(tile) {
   const shades = tile.zone === 'indoor' ? COLORS.interior : COLORS.exterior;
   return shades[(tile.x * 19 + tile.y * 31) % shades.length];
+}
+
+function wallFootprint({ x, y }, tiles) {
+  const joinedX = tiles.get(`${x - 1},${y}`)?.type === 'wall' || tiles.get(`${x + 1},${y}`)?.type === 'wall';
+  const joinedY = tiles.get(`${x},${y - 1}`)?.type === 'wall' || tiles.get(`${x},${y + 1}`)?.type === 'wall';
+  return { width: joinedX ? 1 : .78, depth: joinedY ? 1 : .78 };
 }
 
 function sideColor(unit, ownTeam) {
@@ -136,19 +146,16 @@ function makeStructure(scene, map) {
     if (!height) continue;
     mesh(scene, groundDisc, material.shadow, x + .14, .006, y + .13, .63, 1, .58);
     if (type === 'wall') {
-      const joinedX = tiles.get(`${x - 1},${y}`)?.type === 'wall' || tiles.get(`${x + 1},${y}`)?.type === 'wall';
-      const joinedY = tiles.get(`${x},${y - 1}`)?.type === 'wall' || tiles.get(`${x},${y + 1}`)?.type === 'wall';
-      const width = joinedX ? 1 : .78;
-      const depth = joinedY ? 1 : .78;
+      const { width, depth } = wallFootprint(tile, tiles);
       mesh(scene, box, material.wallBase, x, .11, y, width + .022, .22, depth + .022);
       mesh(scene, box, material.wall, x, height / 2, y, width, height - .10, depth);
       mesh(scene, box, material.wallCap, x, height - .042, y, width + .013, .084, depth + .013);
       mesh(scene, box, material.seams, x, height - .14, y, width + .018, .034, depth + .018);
-      if (!joinedY) {
+      if (depth < 1) {
         mesh(scene, box, material.panel, x, .68, y + depth / 2, .66, .77, .028);
         mesh(scene, box, material.panelFace, x, .70, y + depth / 2 + .015, .53, .61, .025);
       }
-      if (!joinedX) {
+      if (width < 1) {
         mesh(scene, box, material.panel, x + width / 2, .68, y, .028, .77, .66);
         mesh(scene, box, material.panelFace, x + width / 2 + .015, .70, y, .025, .61, .53);
       }
@@ -281,10 +288,11 @@ function updateActor(actor, unit, selected, time, camera) {
   actor.root.visible = unit.hp === undefined || unit.hp > 0;
   actor.root.position.set(unit.x, 0, unit.y);
   const facing = Number.isFinite(unit.facing) ? unit.facing : 0;
-  const prone = unit.stance === 'prone';
+  const prone = unit.stance === 'prone' || unit.specialMove === 'slide';
   const crouch = unit.stance === 'crouch';
+  const elevation = unit.elevation ?? 0;
   actor.figure.rotation.set(0, -facing, 0);
-  actor.figure.position.y = prone ? .01 : 0;
+  actor.figure.position.y = elevation + (prone ? .01 : 0);
   actor.upper.position.set(prone ? -.09 : 0, prone ? .15 : crouch ? .225 : .34, 0);
   actor.upper.rotation.z = prone ? -Math.PI / 2.45 : crouch ? -.22 : 0;
   actor.gear.scale.x = unit.weapon === 'sidearm' ? .143 : unit.weapon === 'throwable' || unit.weapon === 'melee' ? .101 : .24;
@@ -300,7 +308,7 @@ function updateActor(actor, unit, selected, time, camera) {
   const fraction = Math.max(.001, Math.min(1, (unit.hp ?? 1) / (unit.maxHp || 1)));
   actor.health.scale.x = .42 * fraction;
   actor.health.position.x = -.21 * (1 - fraction);
-  actor.bar.position.y = prone ? .43 : crouch ? .78 : .94;
+  actor.bar.position.y = elevation + (prone ? .43 : crouch ? .78 : .94);
   actor.bar.quaternion.copy(camera.quaternion);
   actor.lastPosition = { x: unit.x, y: unit.y };
 }
@@ -310,11 +318,9 @@ function makeOverlay(scene, map) {
   const tileIndex = new Map(map.tiles.map(tile => [cellKey(tile), tile]));
   const routeColor = flat(COLORS.path);
   const blockedColor = flat(COLORS.blocked, { transparent: true, opacity: .63, depthWrite: false });
-  const blockedThroughWall = flat(COLORS.blocked, { transparent: true, opacity: .40, depthTest: false, depthWrite: false });
   const attackColor = flat(COLORS.quick);
-  const routeThroughWall = flat(COLORS.path, { transparent: true, opacity: .29, depthTest: false, depthWrite: false });
-  const attackThroughWall = flat(COLORS.quick, { transparent: true, opacity: .39, depthTest: false, depthWrite: false });
-  const targetColor = flat(COLORS.quick, { transparent: true, opacity: .89, depthTest: false, depthWrite: false });
+  const waypointColor = flat(COLORS.selected);
+  const targetColor = flat(COLORS.quick, { transparent: true, opacity: .89, depthWrite: false });
   const memoryColor = flat(0xef9a83, { transparent: true, opacity: .72, depthWrite: false });
   const selectColor = flat(COLORS.selected, { transparent: true, opacity: .71, depthWrite: false });
   const zoneColor = flat(COLORS.selected, { transparent: true, opacity: .08, depthWrite: false });
@@ -325,6 +331,7 @@ function makeOverlay(scene, map) {
   const routes = [];
   const attacks = [];
   const memories = [];
+  const editorMarks = [];
   scene.add(group);
 
   function line(parent, material, width) {
@@ -345,8 +352,7 @@ function makeOverlay(scene, map) {
   function routeNode() {
     return {
       segment: line(group, routeColor, .075),
-      xray: line(group, routeThroughWall, .035),
-      dashes: Array.from({ length: 3 }, () => line(group, blockedThroughWall, .062)),
+      dashes: Array.from({ length: 3 }, () => line(group, blockedColor, .062)),
       dot: mesh(group, lightDisc, routeColor, 0, .063, 0, .092, 1, .092),
     };
   }
@@ -364,7 +370,11 @@ function makeOverlay(scene, map) {
     return node;
   }
 
-  return function update({ path = [], pathAttacks = [], memories: sightings = [], cursorCell, target, selectedCell }) {
+  function terrainHeight(cell) {
+    return TILE_HEIGHT[tileIndex.get(cellKey(cell))?.type] || 0;
+  }
+
+  return function update({ path = [], pathAttacks = [], memories: sightings = [], editorTiles = [], cursorCell, target, selectedCell }) {
     for (let i = 0; i < Math.max(path.length, routes.length); i++) {
       const node = routes[i] ?? (routes[i] = routeNode());
       const cell = path[i];
@@ -372,7 +382,6 @@ function makeOverlay(scene, map) {
       const unreachable = cell?.reachable === false;
       node.dot.visible = Boolean(cell);
       node.segment.place(unreachable ? null : cell, previous);
-      node.xray.place(unreachable ? null : cell, previous);
       node.dashes.forEach((dash, index) => {
         if (unreachable && previous) {
           const fraction = (index + .16) / node.dashes.length;
@@ -384,8 +393,8 @@ function makeOverlay(scene, map) {
       if (!cell) continue;
       const material = unreachable ? blockedColor : routeColor;
       node.dot.position.set(cell.x, .063, cell.y);
-      node.dot.scale.setScalar(i === path.length - 1 ? .133 : .083);
-      node.dot.material = material;
+      node.dot.scale.setScalar(cell.waypoint ? .19 : i === path.length - 1 ? .133 : .083);
+      node.dot.material = cell.waypoint && !unreachable ? waypointColor : material;
       node.segment.object.material = material;
     }
     for (let i = 0; i < Math.max(pathAttacks.length, attacks.length); i++) {
@@ -396,13 +405,10 @@ function makeOverlay(scene, map) {
       for (let j = 0; j < Math.max(node.edges.length, points.length - 1); j++) {
         let edge = node.edges[j];
         if (!edge) {
-          const segment = line(group, attackColor, .154);
-          segment.object.position.y = .063;
-          const xray = line(group, attackThroughWall, .085);
-          node.edges[j] = edge = { segment, xray };
+          node.edges[j] = edge = line(group, attackColor, .154);
+          edge.object.position.y = .063;
         }
-        edge.segment.place(points[j], points[j + 1]);
-        edge.xray.place(points[j], points[j + 1]);
+        edge.place(points[j], points[j + 1]);
       }
       if (attack) node.dot.position.set(points[0].x, .20, points[0].y);
     }
@@ -412,14 +418,25 @@ function makeOverlay(scene, map) {
       node.visible = Boolean(seen);
       if (seen) node.position.set(seen.x, 0, seen.y);
     }
+    for (let i = 0; i < Math.max(editorTiles.length, editorMarks.length); i++) {
+      const mark = editorMarks[i] ?? (editorMarks[i] = mesh(group, box,
+        flat(DEFAULT_EDITOR_COLOR, { transparent: true, opacity: .28, depthWrite: false }), 0, .029, 0, .86, .012, .86));
+      const cell = editorTiles[i];
+      mark.visible = Boolean(cell);
+      if (cell) {
+        mark.material.color.set(cell.color ?? DEFAULT_EDITOR_COLOR);
+        mark.position.set(cell.x, terrainHeight(cell) + .024, cell.y);
+      }
+    }
     cursor.visible = cursorRing.visible = Boolean(cursorCell);
     if (cursorCell) {
-      cursor.position.set(cursorCell.x, .023, cursorCell.y);
-      cursorRing.position.set(cursorCell.x, .03, cursorCell.y);
+      const height = terrainHeight(cursorCell);
+      cursor.position.set(cursorCell.x, height + .023, cursorCell.y);
+      cursorRing.position.set(cursorCell.x, height + .03, cursorCell.y);
     }
     targetRing.visible = targetDot.visible = Boolean(target);
     if (target) {
-      const height = TILE_HEIGHT[tileIndex.get(cellKey(target))?.type] || 0;
+      const height = terrainHeight(target);
       targetRing.position.set(target.x, height + .043, target.y);
       targetDot.position.set(target.x, height + .14, target.y);
     }
@@ -499,25 +516,69 @@ function makeEffects(scene) {
   };
 }
 
+function soundRing(cue) {
+  const age = Math.max(0, cue.age ?? 0);
+  const strength = THREE.MathUtils.clamp(cue.strength ?? 1, .5, 5);
+  const uncertainty = THREE.MathUtils.clamp(cue.radius ?? .5, .5, 3);
+  return {
+    radius: uncertainty * .55 + age * (1 + .32 * strength),
+    alpha: .82 * Math.max(0, 1 - age / 1.2),
+    color: SOUND_COLORS[cue.kind] ?? 0xb5afea,
+  };
+}
+
+function makeSoundCues(scene) {
+  const rings = [];
+  return function update(cues = []) {
+    for (let i = 0; i < Math.max(cues.length, rings.length); i++) {
+      const ring = rings[i] ?? (rings[i] = mesh(scene, thinRing,
+        flat(SOUND_COLORS.step, { transparent: true, depthWrite: false, depthTest: false }), 0, .09, 0, 1, 1, 1));
+      const cue = cues[i];
+      ring.visible = Boolean(cue);
+      if (!cue) continue;
+      const { radius, alpha, color } = soundRing(cue);
+      ring.visible = alpha > 0;
+      ring.renderOrder = 10;
+      ring.position.set(cue.x, .09, cue.y);
+      ring.scale.set(radius, 1, radius);
+      ring.material.color.setHex(color);
+      ring.material.opacity = alpha;
+    }
+  };
+}
+
 export function makeTacticalCamera(map) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
   const focus = new THREE.Vector3((map.width - 1) / 2, .16, (map.height - 1) / 2);
+  const mapCenter = { x: focus.x, y: focus.z };
   const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const intersection = new THREE.Vector3();
   const hit = new THREE.Vector3();
   const hitBox = new THREE.Box3();
-  const obstacles = map.tiles.filter(tile => TILE_HEIGHT[tile.type]).map(tile => ({
-    tile,
-    bounds: new THREE.Box3(new THREE.Vector3(tile.x - .41, 0, tile.y - .41), new THREE.Vector3(tile.x + .41, TILE_HEIGHT[tile.type], tile.y + .41)),
-  }));
+  const tiles = new Map(map.tiles.map(tile => [cellKey(tile), tile]));
+  const obstacles = map.tiles.filter(tile => TILE_HEIGHT[tile.type]).map(tile => {
+    const { width, depth } = tile.type === 'wall' ? wallFootprint(tile, tiles)
+      : tile.detail === 'vehicle' ? { width: .91, depth: 1 }
+      : tile.detail === 'rack' ? { width: .87, depth: .84 } : { width: .90, depth: .90 };
+    const margin = tile.type === 'wall' ? .03 : 0;
+    return {
+      tile,
+      bounds: new THREE.Box3(
+        new THREE.Vector3(tile.x - width / 2 - margin, 0, tile.y - depth / 2 - margin),
+        new THREE.Vector3(tile.x + width / 2 + margin, TILE_HEIGHT[tile.type] + .04, tile.y + depth / 2 + margin)),
+    };
+  });
   const view = new THREE.Vector3();
   const axisX = new THREE.Vector3();
   const axisY = new THREE.Vector3();
 
-  function frame(width, height, angle, zoom) {
+  function frame(width, height, angle, zoom, center = mapCenter, tilt = DEFAULT_TILT) {
     const aspect = width / height;
-    camera.position.set(focus.x + Math.cos(angle) * ORBIT_RADIUS, 24.5, focus.z + Math.sin(angle) * ORBIT_RADIUS);
+    const horizontal = Math.cos(tilt) * ORBIT_RADIUS;
+    focus.set(center.x, .16, center.y);
+    camera.position.set(focus.x + Math.cos(angle) * horizontal, focus.y + Math.sin(tilt) * ORBIT_RADIUS, focus.z + Math.sin(angle) * horizontal);
     camera.lookAt(focus);
     camera.updateMatrixWorld();
     axisX.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -534,15 +595,15 @@ export function makeTacticalCamera(map) {
     camera.updateProjectionMatrix();
   }
 
-  function tileAt(clientX, clientY, bounds, units = [], preferred = []) {
-    raycaster.setFromCamera(new THREE.Vector2(
+  function tileAt(clientX, clientY, bounds, units = []) {
+    if (!bounds.width || !bounds.height) return null;
+    raycaster.setFromCamera(pointer.set(
       2 * (clientX - bounds.left) / bounds.width - 1,
       1 - 2 * (clientY - bounds.top) / bounds.height,
     ), camera);
     if (!raycaster.ray.intersectPlane(plane, intersection)) return null;
     let x = Math.round(intersection.x);
     let y = Math.round(intersection.z);
-    if (preferred.some(cell => cell.reachable !== false && cell.x === x && cell.y === y)) return { x, y };
     let closest = raycaster.ray.origin.distanceToSquared(intersection);
     function check(point, box) {
       if (!raycaster.ray.intersectBox(box, hit)) return;
@@ -556,8 +617,9 @@ export function makeTacticalCamera(map) {
     for (const unit of units) {
       if (unit.hp !== undefined && unit.hp <= 0) continue;
       const height = unit.stance === 'prone' ? .36 : unit.stance === 'crouch' ? .66 : .85;
-      hitBox.min.set(unit.x - .26, 0, unit.y - .26);
-      hitBox.max.set(unit.x + .26, height, unit.y + .26);
+      const elevation = unit.elevation ?? 0;
+      hitBox.min.set(unit.x - .26, elevation, unit.y - .26);
+      hitBox.max.set(unit.x + .26, elevation + height, unit.y + .26);
       check(unit, hitBox);
     }
     return x >= 0 && x < map.width && y >= 0 && y < map.height ? { x, y } : null;
@@ -567,7 +629,29 @@ export function makeTacticalCamera(map) {
     view.set(x, height, y).project(camera);
     return { x: (view.x + 1) * width / 2, y: (1 - view.y) * canvasHeight / 2, depth: view.z };
   }
-  return { camera, frame, tileAt, project };
+
+  function routeAt(clientX, clientY, bounds, path, origin, tolerance = 12) {
+    const pointerX = clientX - bounds.left;
+    const pointerY = clientY - bounds.top;
+    let bestDistance = tolerance ** 2;
+    let best;
+    for (const [index, step] of path.entries()) {
+      const from = step.from ?? path[index - 1] ?? origin;
+      if (!from) continue;
+      const a = project(from.x, from.y, .047, bounds.width, bounds.height);
+      const b = project(step.x, step.y, .047, bounds.width, bounds.height);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const distance = dx * dx + dy * dy;
+      const fraction = distance ? THREE.MathUtils.clamp(((pointerX - a.x) * dx + (pointerY - a.y) * dy) / distance, 0, 1) : 1;
+      const error = (pointerX - a.x - dx * fraction) ** 2 + (pointerY - a.y - dy * fraction) ** 2;
+      if (error > bestDistance) continue;
+      bestDistance = error;
+      best = { ...step, fraction, time: step.start + (step.end - step.start) * fraction };
+    }
+    return best;
+  }
+  return { camera, frame, tileAt, project, routeAt };
 }
 
 export function makeTacticalScene(map) {
@@ -581,6 +665,7 @@ export function makeTacticalScene(map) {
   scene.add(group);
   const overlay = makeOverlay(scene, map);
   const effects = makeEffects(scene);
+  const sounds = makeSoundCues(scene);
   scene.add(new THREE.HemisphereLight(0xd4e9f0, 0x46535a, 2.1));
   const key = new THREE.DirectionalLight(0xe6f1e9, 2.3);
   key.position.set(-5, 12, 7);
@@ -610,6 +695,7 @@ export function makeTacticalScene(map) {
     floor.update(visibleCells);
     overlay({ ...snapshot, selectedCell: snapshot.pathOrigin || selected });
     effects(snapshot.effects);
+    sounds(snapshot.soundCues);
   }
 
   function dispose() {
@@ -630,8 +716,12 @@ function cssColor(color) {
 }
 
 export function drawFallback(context, camera, map, snapshot, width, height) {
-  const { units = [], selectedUnitId, visibleCells, cursorCell, target, path = [], pathAttacks = [], memories = [], effects = [] } = snapshot;
+  const {
+    units = [], selectedUnitId, visibleCells, cursorCell, target, path = [], pathAttacks = [], memories = [],
+    effects = [], editorTiles = [], soundCues = [],
+  } = snapshot;
   const selected = units.find(unit => unit.id === selectedUnitId);
+  const terrainHeight = ({ x, y }) => TILE_HEIGHT[map.tiles[y * map.width + x]?.type] ?? 0;
   const project = (x, y, z = 0) => camera.project(x, y, z, width, height);
   const vertices = (x, y, radius, z = 0) => [project(x - radius, y - radius, z), project(x + radius, y - radius, z), project(x + radius, y + radius, z), project(x - radius, y + radius, z)];
   function polygon(points, fill, stroke) {
@@ -659,32 +749,27 @@ export function drawFallback(context, camera, map, snapshot, width, height) {
     const visible = !visibleCells || visibleCells.has(cellKey(tile));
     polygon(vertices(tile.x, tile.y, .49), visible ? cssColor(tileColor(tile)) : '#233039', '#111a20');
   }
-  if (cursorCell) polygon(vertices(cursorCell.x, cursorCell.y, .44, .012), '#45777a', '#8be0d6');
-  function drawPath(opacity) {
-    context.globalAlpha = opacity;
-    path.forEach((cell, index) => {
-      const previous = cell.from || path[index - 1] || snapshot.pathOrigin || selected;
-      const unreachable = cell.reachable === false;
-      const color = cssColor(unreachable ? COLORS.blocked : COLORS.path);
-      const point = project(cell.x, cell.y, .03);
-      if (unreachable) context.setLineDash([4, 3]);
-      if (previous) segment(project(previous.x, previous.y, .03), point, color, 3);
-      context.setLineDash([]);
-      polygon(vertices(cell.x, cell.y, .115, .03), color);
-    });
-    for (const attack of pathAttacks) {
-      const points = attackPoints(attack);
-      const color = cssColor(COLORS.quick);
-      for (let i = 1; i < points.length; i++) {
-        const from = points[i - 1];
-        const to = points[i];
-        segment(project(from.x, from.y, .036), project(to.x, to.y, .036), color, 5);
-      }
-      polygon(vertices(points[0].x, points[0].y, .14, .05), color);
+  if (cursorCell && !terrainHeight(cursorCell)) polygon(vertices(cursorCell.x, cursorCell.y, .44, .012), '#45777a', '#8be0d6');
+  path.forEach((cell, index) => {
+    const previous = cell.from || path[index - 1] || snapshot.pathOrigin || selected;
+    const unreachable = cell.reachable === false;
+    const color = cssColor(unreachable ? COLORS.blocked : COLORS.path);
+    const point = project(cell.x, cell.y, .03);
+    if (unreachable) context.setLineDash([4, 3]);
+    if (previous) segment(project(previous.x, previous.y, .03), point, color, 3);
+    context.setLineDash([]);
+    polygon(vertices(cell.x, cell.y, cell.waypoint ? .17 : .115, .03), cell.waypoint && !unreachable ? cssColor(COLORS.selected) : color);
+  });
+  for (const attack of pathAttacks) {
+    const points = attackPoints(attack);
+    const color = cssColor(COLORS.quick);
+    for (let i = 1; i < points.length; i++) {
+      const from = points[i - 1];
+      const to = points[i];
+      segment(project(from.x, from.y, .036), project(to.x, to.y, .036), color, 5);
     }
-    context.globalAlpha = 1;
+    polygon(vertices(points[0].x, points[0].y, .14, .05), color);
   }
-  drawPath(1);
   const objects = [...map.tiles.filter(tile => TILE_HEIGHT[tile.type]), ...memories.map(unit => ({ ...unit, ghost: true })), ...units.filter(unit => unit.hp === undefined || unit.hp > 0)];
   objects.sort((a, b) => project(b.x, b.y).depth - project(a.x, a.y).depth);
   for (const object of objects) {
@@ -704,7 +789,8 @@ export function drawFallback(context, camera, map, snapshot, width, height) {
       polygon(roof, type === 'half' ? '#b2936e' : '#7d9198', '#253a43');
       continue;
     }
-    const position = project(x, y, object.stance === 'prone' ? .27 : object.stance === 'crouch' ? .48 : .68);
+    const prone = object.stance === 'prone' || object.specialMove === 'slide';
+    const position = project(x, y, (object.elevation ?? 0) + (prone ? .27 : object.stance === 'crouch' ? .48 : .68));
     const base = project(x, y, .04);
     const scale = Math.abs(project(x + .65, y, .04).x - base.x) + Math.abs(project(x, y + .45, .04).x - base.x);
     const marker = object.ghost ? '#ce9687' : cssColor(sideColor(object, selected?.team));
@@ -715,11 +801,17 @@ export function drawFallback(context, camera, map, snapshot, width, height) {
     context.fillStyle = marker;
     context.fill();
   }
-  drawPath(.34);
+  for (const cell of editorTiles) {
+    const color = typeof cell.color === 'number' ? cssColor(cell.color) : cell.color || cssColor(DEFAULT_EDITOR_COLOR);
+    context.globalAlpha = .28;
+    polygon(vertices(cell.x, cell.y, .405, terrainHeight(cell) + .026), color);
+    context.globalAlpha = 1;
+  }
+  if (cursorCell && terrainHeight(cursorCell)) {
+    polygon(vertices(cursorCell.x, cursorCell.y, .44, terrainHeight(cursorCell) + .024), '#45777a', '#8be0d6');
+  }
   if (target) {
-    const terrain = map.tiles.find(tile => sameCell(tile, target));
-    const elevation = (TILE_HEIGHT[terrain?.type] || 0) + .045;
-    polygon(vertices(target.x, target.y, .26, elevation), '#9e6c3d', '#ffbe71');
+    polygon(vertices(target.x, target.y, .26, terrainHeight(target) + .045), '#9e6c3d', '#ffbe71');
   }
   for (const effect of effects) {
     if (!effect.to) continue;
@@ -731,5 +823,22 @@ export function drawFallback(context, camera, map, snapshot, width, height) {
       const position = interpolatePoint(effect.from, effect.to, fraction);
       polygon(vertices(position.x, position.y, .10, .45 - fraction * .35 + Math.sin(Math.PI * fraction) * 1.45), '#ffd19a');
     }
+  }
+  for (const cue of soundCues) {
+    const { radius, alpha, color } = soundRing(cue);
+    if (!alpha) continue;
+    context.beginPath();
+    for (let i = 0; i < 33; i++) {
+      const angle = i * Math.PI / 16;
+      const point = project(cue.x + Math.cos(angle) * radius, cue.y + Math.sin(angle) * radius, .09);
+      if (i) context.lineTo(point.x, point.y);
+      else context.moveTo(point.x, point.y);
+    }
+    context.globalAlpha = alpha;
+    context.strokeStyle = cssColor(color);
+    context.lineWidth = 2;
+    context.stroke();
+    context.lineWidth = 1;
+    context.globalAlpha = 1;
   }
 }

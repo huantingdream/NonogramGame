@@ -1,0 +1,117 @@
+.cqb-editor { padding-block: 20px 36px; }
+
+.cqb-editor-shell {
+  display: grid;
+  grid-template: "heading heading" auto "tools board" 1fr / minmax(230px, 292px) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.cqb-editor-header,
+.cqb-editor-header-actions,
+.cqb-editor-boardbar,
+.cqb-editor-view-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cqb-editor-header { grid-area: heading; flex-wrap: wrap; justify-content: space-between; margin-bottom: 4px; }
+.cqb-editor-header h1 { font-size: clamp(23px, 3.5vw, 38px); }
+.cqb-editor-header .cqb-primary { min-height: 36px; font-size: 13px; }
+
+.cqb-editor-tools,
+.cqb-editor-board {
+  min-width: 0;
+  background: var(--cqb-surface);
+  border: 1px solid var(--cqb-edge);
+  border-radius: 9px;
+}
+
+.cqb-editor-tools { grid-area: tools; align-self: start; display: grid; gap: 14px; padding: 14px; }
+.cqb-editor-board { grid-area: board; overflow: hidden; }
+.cqb-editor-boardbar { justify-content: space-between; padding: 7px 11px; border-bottom: 1px solid var(--cqb-edge); }
+.cqb-editor-boardbar .cqb-choice { min-height: 29px; }
+.cqb-editor-boardbar > span { text-align: right; font-size: 12px; color: var(--cqb-muted); }
+.cqb-editor-board > .cqb-map { height: clamp(385px, 65vh, 690px); border-radius: 0; }
+
+.cqb-editor-name { display: grid; gap: 6px; color: var(--cqb-muted); font-size: 12px; font-weight: 660; }
+.cqb-editor-name input {
+  width: 100%;
+  min-height: 39px;
+  padding: 6px 9px;
+  border: 1px solid var(--cqb-edge);
+  border-radius: 5px;
+  background: var(--cqb-bg);
+  color: var(--cqb-ink);
+  font-size: 14px;
+}
+
+.cqb-editor-palette,
+.cqb-editor-deployment { display: grid; gap: 8px; }
+.cqb-editor-palette .cqb-choice { min-height: 34px; }
+.cqb-editor-commands { padding-top: 11px; border-top: 1px solid var(--cqb-edge); }
+.cqb-editor-instructions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cqb-editor-instructions p, .cqb-editor-delete p { color: var(--cqb-muted); font-size: 12px; line-height: 1.45; }
+.cqb-editor-delete { display: grid; gap: 6px; }
+.cqb-editor-errors { color: #ffb79b; padding-inline-start: 14px; margin-block: 0; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+
+.cqb-editor-grid-scroll { overflow-x: auto; }
+
+.cqb-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--grid-rows), minmax(0, 1fr));
+  gap: 2px;
+  width: min(calc(100% - 24px), 770px);
+  aspect-ratio: var(--grid-columns) / var(--grid-rows);
+  margin: 12px auto;
+}
+
+.cqb-editor-grid button,
+.cqb-editor-swatch {
+  --tile-color: #354e55;
+  background: var(--tile-color);
+}
+
+.cqb-editor-grid [data-zone='outdoor'][data-terrain='floor'],
+.cqb-editor-swatch[data-zone='outdoor'] { --tile-color: #44573e; }
+.cqb-editor-grid [data-terrain='wall'], .cqb-editor-swatch[data-terrain='wall'] { --tile-color: #929e99; }
+.cqb-editor-grid [data-terrain='full'], .cqb-editor-swatch[data-terrain='full'] { --tile-color: #407c8f; }
+.cqb-editor-grid [data-terrain='half'], .cqb-editor-swatch[data-terrain='half'] { --tile-color: #b58c4b; }
+.cqb-editor-swatch { width: 9px; height: 9px; flex: none; border: 1px solid #ffffff38; border-radius: 2px; }
+.cqb-editor-grid button {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #d4ffef12;
+  border-radius: 2px;
+}
+
+.cqb-editor-grid button::after {
+  position: absolute;
+  inset: 18%;
+  border-radius: 2px;
+  background: var(--deployment-color, transparent);
+  opacity: .8;
+  content: "";
+}
+
+.cqb-editor-grid button:hover,
+.cqb-editor-grid button[data-selected='true'] { border-color: var(--cqb-mint); }
+.cqb-editor-grid button:focus-visible { z-index: 1; outline-offset: -1px; }
+
+@media (max-width: 720px) {
+  .cqb-editor { padding-block: 12px 24px; }
+  .cqb-editor-shell { grid-template: "heading" auto "tools" auto "board" 1fr / minmax(0, 1fr); gap: 8px; }
+  .cqb-editor-tools { padding: 10px; gap: 9px; }
+  .cqb-editor-header-actions { gap: 4px; }
+  .cqb-editor-board > .cqb-map { height: clamp(320px, 48svh, 470px); }
+  .cqb-editor-grid-scroll { padding-inline: 6px; }
+  .cqb-editor-grid {
+    width: 100%;
+    min-width: calc(var(--grid-columns) * 25px);
+    gap: 1px;
+    margin-block: 6px;
+  }
+}
