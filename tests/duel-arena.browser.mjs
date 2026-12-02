@@ -15,6 +15,12 @@ async function waitForStage(page, attributes) {
   await page.locator(arenaSelector + attributes).waitFor();
 }
 
+async function pausePlaybackClock(page) {
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 5000);
+}
+
 async function watchArena(page, { disableWebGL = false } = {}) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -91,12 +97,17 @@ async function checkLiveRoom(browser) {
     await page.locator('[data-move="strike"]:enabled').waitFor();
 
     const replay = page.locator('[data-replay-turn="1"]');
-    await replay.click();
-    const fullscreen = page.locator('dialog.duel-cinematic[open]');
+    // Keep the replay open while a slower software renderer draws its first frame.
+    await pausePlaybackClock(page);
+    await replay.focus();
+    await page.keyboard.press('Enter');
+    const fullscreen = page.locator('dialog.duel-cinematic:modal');
+    await fullscreen.waitFor();
+    await page.clock.runFor(80);
     await fullscreen.locator(`${arenaSelector}[data-renderer="three"]`).waitFor();
-    assert.ok(await fullscreen.evaluate(dialog => dialog.matches(':modal')));
     await page.keyboard.press('Escape');
     await fullscreen.waitFor({ state: 'hidden' });
+    await page.clock.resume();
     await waitForStage(page, '[data-phase="idle"][data-renderer="three"]');
     assert.ok(await replay.evaluate(button => button === document.activeElement));
 
@@ -132,8 +143,7 @@ async function checkDemoContacts(browser) {
     await page.route('**/api/auth/me', route => route.fulfill({ json: { user: null } }));
     await page.goto(new URL('/duel/', base).href);
     await waitForStage(page, '[data-phase="idle"][data-renderer="three"]');
-    await page.clock.install();
-    await page.clock.pauseAt(Date.now() + 200);
+    await pausePlaybackClock(page);
     await page.evaluate(arenaSelector => {
       window.duelDemoBeats = {};
       const capture = () => {
@@ -199,6 +209,7 @@ async function checkLobby(browser, disableWebGL) {
       await mounted(arena(page));
       assert.ok(await arena(page).locator(canvasSelector).evaluate(canvas =>
         canvas.clientWidth > 0 && canvas.clientWidth <= innerWidth && canvas.width >= canvas.clientWidth));
+      await pausePlaybackClock(page);
     }
     await page.locator('[data-demo="interrupt"]').tap();
     if (disableWebGL) {
@@ -206,10 +217,13 @@ async function checkLobby(browser, disableWebGL) {
       assert.ok(await arena(page).locator('.duel-stage__sprite').first().isVisible());
       assert.equal(await page.locator('dialog.duel-cinematic[open]').count(), 0);
     } else {
-      const fullscreen = page.locator('dialog.duel-cinematic[open]');
+      const fullscreen = page.locator('dialog.duel-cinematic:modal');
+      await fullscreen.waitFor();
+      await page.clock.runFor(80);
       await fullscreen.locator(`${arenaSelector}[data-renderer="three"]`).waitFor();
       await fullscreen.getByRole('button', { name: '跳过演出' }).tap();
       await fullscreen.waitFor({ state: 'hidden' });
+      await page.clock.resume();
       await waitForStage(page, '[data-phase="done"][data-renderer="three"]');
     }
     assert.deepEqual(errors, []);
