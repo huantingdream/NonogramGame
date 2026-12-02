@@ -11,10 +11,11 @@
     "dev": "vite --host 127.0.0.1 --port 7100",
     "dev:server": "node --env-file-if-exists=.env --watch server/index.js",
     "build": "node scripts/build-guides.mjs && vite build",
+    "build:cqb-preview": "node scripts/build-cqb-preview.mjs",
     "start": "node --env-file-if-exists=.env server/index.js",
     "test": "node --test tests/*.test.mjs tests/jianghu/*.test.mjs",
     "test:api": "node --env-file-if-exists=.env --test tests/api.integration.mjs",
-    "test:browser": "node tests/puzzle-ui.browser.mjs && node tests/scores.browser.cjs && node tests/stats.browser.mjs && node tests/tetris.browser.mjs && node tests/duel-arena.browser.mjs && node tests/jianghu-road.browser.mjs",
+    "test:browser": "node tests/puzzle-ui.browser.mjs && node tests/scores.browser.cjs && node tests/stats.browser.mjs && node tests/tetris.browser.mjs && node tests/duel-arena.browser.mjs && node tests/jianghu-road.browser.mjs && node tests/cqb.browser.mjs",
     "test:browser:cloud": "node tests/jianghu-sync.browser.mjs",
     "db:migrate": "node --env-file-if-exists=.env server/migrate.js"
   },

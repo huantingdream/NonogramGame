@@ -137,6 +137,7 @@ export async function buildApp({ pool, origin = 'http://localhost:7100', secure 
     const duelPage = (_request, reply) => reply.sendFile('duel/index.html');
     app.get('/duel/:code', duelPage);
     app.get('/duel/:code/', duelPage);
+    app.get('/cqb', (_request, reply) => reply.redirect('/cqb/'));
   }
   return app;
 }

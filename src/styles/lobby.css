@@ -36,7 +36,7 @@
 [data-theme="dark"] .lobby-arcade { color: #f0f2de; background: #253c31; border-color: var(--soft-line); }
 [data-theme="dark"] .lobby-arcade::before { background: linear-gradient(0deg,#253c31 0%,#253c31 42%,#253c31e3 51%,transparent 73%); }
 [data-theme="dark"] .lobby-arcade-copy p, [data-theme="dark"] .lobby-browse { color: #c0dbad; }
-.lobby-matchups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.lobby-matchups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
 .lobby-duel { position: relative; isolation: isolate; display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 142px; padding: 18px 27px; overflow: hidden; border: 1px solid #48424b; border-radius: 13px; background: #17212b; color: #fff1df; text-decoration: none; }
 .lobby-duel > img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
 .lobby-duel::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #131c29f5, #151f2cb0 40%, #151d2224 76%), linear-gradient(270deg, #141e2b90, transparent 23%); }
@@ -45,6 +45,13 @@
 .lobby-duel-copy p { margin: 0; color: #efe1d8; font-size: .88rem; }
 .lobby-duel-action { display: inline-flex; flex: none; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid #f5cba9; border-radius: 6px; background: #f4d6b6; color: #34251e; font-size: .83rem; font-weight: 750; }
 .lobby-duel-action .arcade-icon { width: 13px; height: 13px; }
+.lobby-cqb { background: #142924; border-color: #396158; color: #e7f3ec; }
+.lobby-cqb::before { background: linear-gradient(90deg, #142924 2%, #142924d9 32%, #14292422 78%); }
+.lobby-cqb > img { object-position: 62% 56%; }
+.lobby-cqb:hover { border-color: #7be1b8; }
+.lobby-cqb h2 { font-family: inherit; }
+.lobby-cqb p { color: #c5e5d9; }
+.lobby-cqb .lobby-duel-action { background: #bcf0d7; color: #19352a; border-color: #c6f9df; }
 .lobby-library { margin-top: 30px; scroll-margin-top: 14px; }
 .lobby-library-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .lobby-library h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.4rem; letter-spacing: .05em; }

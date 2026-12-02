@@ -1,6 +1,6 @@
 # 格间游戏大厅
 
-格间是一个自托管的网页游戏大厅，收录 15 款休闲小游戏、单人冒险和好友房。[打开格间](https://games.huantingdream.site/)
+格间是一个自托管的网页游戏大厅，收录 15 款休闲小游戏、单人冒险、好友房和 3D 回合战术试玩版。[打开格间](https://games.huantingdream.site/)
 
 ## 游戏入口
 
@@ -11,6 +11,7 @@
 | `/jianghu/` | 江湖行记 · 春渡送粮 | 支持游客本地存档与登录后云存档 |
 | `/duel/` | 江湖切磋 | 3D 招式演示可直接观看，好友房需登录 |
 | `/market/` | 石桥夜市 | 2–4 人好友房，需登录 |
+| `/cqb/` | 交界行动 | 单人对电脑或同屏 2–4 人，整局在浏览器运行 |
 | `/guide/` | 休闲小游戏图文攻略 | 静态页面 |
 
 ## 项目结构
@@ -22,27 +23,27 @@
 | `index.html`、`src/main.jsx`、`src/Lobby.jsx` | 站点入口与大厅 |
 | `src/App.jsx`、`src/games/`、`src/hooks/useGameRuntime.js` | 休闲小游戏界面、游戏注册和引擎生命周期 |
 | `src/components/`、`src/core/` | 共享界面、账号、HTTP、每日挑战、计时与反馈 |
-| `src/jianghu/`、`src/duel/`、`src/market/` | 独立游戏界面与浏览器逻辑 |
+| `src/jianghu/`、`src/duel/`、`src/market/`、`src/cqb/` | 独立游戏界面与浏览器逻辑 |
 | `src/jianghu/legacy/`、`tests/legacy/jianghu/` | 旧江湖界面和历史浏览器用例 |
 | `shared/`、`server/` | 前后端共用规则、API、数据库连接与版本化迁移 |
 | `public/`、`scripts/build-guides.mjs` | 站点资源和静态攻略生成 |
 | `tests/`、`.github/workflows/` | 单元、MySQL 集成、浏览器和 CI 测试 |
 | `deploy/`、`compose.yaml`、`Dockerfile` | Nginx 配置、备份脚本和容器部署 |
 
-`dist/` 和 `node_modules/` 是本机生成目录。调试截图和日志放在 `.local/`。Git 中保留源码、依赖锁文件和站点资源。
+`dist/`、`dist-cqb-preview/` 和 `node_modules/` 是本机生成目录。调试截图和日志放在 `.local/`。Git 中保留源码、依赖锁文件和站点资源。
 
 ## 本地开发
 
 ### 浏览器与游客玩法
 
-准备 Node.js 24 或以上版本即可启动前端。玩休闲小游戏和测试游客冒险无需配置 MySQL。
+准备 Node.js 24 或以上版本即可启动前端。试玩《交界行动》、玩休闲小游戏和测试游客冒险无需配置 MySQL。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-打开 `http://localhost:7100/`。
+打开 `http://localhost:7100/`。例如，访问 `http://localhost:7100/cqb/` 可直接进入训练场。
 
 ### 账号、云存档和好友房
 
@@ -60,13 +61,14 @@ Vite 将 `/api` 代理到 `127.0.0.1:3100`。浏览器使用的协议、主机�
 | 命令 | 用途 |
 | --- | --- |
 | `npm run build` | 生成静态攻略并构建站点到 `dist/` |
+| `npm run build:cqb-preview` | 生成独立试玩包到 `dist-cqb-preview/cqb/`，用于站点的 `/cqb/` 路径 |
 | `npm start` | 由 Fastify 提供构建后的站点和 API |
 | `npm test` | 运行单元测试和内存中的 API 回归 |
 | `npm run test:api` | 在独立的 MySQL `gejian_test` 库运行集成测试 |
 | `npm run test:browser` | 对开发站点运行 Chromium 浏览器回归 |
 | `npm run test:browser:cloud` | 对使用 `gejian_test` 的本机服务验证江湖云存档 |
 
-浏览器回归需要先启动 `npm run dev`，首次运行可用 `npx playwright install chromium` 安装 Chromium。GitHub Actions 运行单元测试、MySQL 集成测试、生产构建和浏览器回归。
+浏览器回归需要先启动 `npm run dev`，首次运行可用 `npx playwright install chromium` 安装 Chromium。也可单独运行 `node tests/cqb.browser.mjs`，覆盖试玩入口、时间线和对局回放。GitHub Actions 运行单元测试、MySQL 集成测试、生产构建和浏览器回归。
 
 云存档浏览器回归需要启动连接 `gejian_test` 的本机应用。将 `GEJIAN_TEST_URL` 指向该应用，并让 `APP_ORIGIN` 与浏览器地址一致。
 
@@ -92,6 +94,8 @@ curl --fail http://127.0.0.1:3100/api/health
 ```
 
 启动会执行尚未应用的 SQL 迁移。单机更新期间可能有几秒中断；后续不兼容数据库变更需要先制定回滚方案。不要执行 `docker compose down -v` 或删除 `data/`。
+
+《交界行动》随常规构建生成 `dist/cqb/index.html`。当前试玩入口由 Nginx 单独提供静态文件。更新时运行 `npm run build:cqb-preview`，将生成的 `dist-cqb-preview/cqb/` 发布到 [试玩 Nginx 路由](deploy/nginx-cqb-preview.conf) 对应的目录。分享链接即可开局。[线上试玩](https://games.huantingdream.site/cqb/)
 
 手动备份：`sudo bash /opt/gejian/deploy/backup.sh`，结果写入 `backups/gejian-时间.sql.gz`，仅服务器管理员可读。恢复到**空的隔离数据库**验证后，再计划正式恢复；不要直接覆盖正在使用的正式库。账号密码参数与 `.env` 也必须通过受控方式保留。建议额外配置异机备份。
 

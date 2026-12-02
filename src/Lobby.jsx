@@ -35,7 +35,7 @@ export default function Lobby() {
   return <>
     <header className="site-bar lobby-bar"><div className="topbar">
       <a className="brand" href="/" aria-label="格间游戏大厅"><img src="/assets/icons/logo.svg" width="40" height="40" alt=""/><span><strong>格间</strong><small>游戏大厅</small></span></a>
-      <nav aria-label="大厅导航" className="lobby-nav"><a href="/jianghu/">江湖冒险</a><a href="/duel/">好友对战</a><a href="#library">小游戏库</a></nav>
+      <nav aria-label="大厅导航" className="lobby-nav"><a href="/jianghu/">江湖冒险</a><a href="/duel/">好友对战</a><a href="/cqb/">3D 战术</a><a href="#library">小游戏库</a></nav>
       <div className="topbar-actions"><button className="topbar-button icon-only" id="themeButton" aria-label="切换主题"><span className="icon icon-moon" aria-hidden="true"/></button><AccountButton/></div>
     </div></header>
     <main className="lobby-main">
@@ -69,6 +69,14 @@ export default function Lobby() {
             <p>好友一对一 · 暗选招式，同场交手</p>
           </div>
           <span className="lobby-duel-action">去切磋 <ArcadeIcon name="chevron"/></span>
+        </a>
+        <a className="lobby-duel lobby-cqb" href="/cqb/">
+          <img src="/assets/cqb/cover.webp" width="920" height="340" alt="" loading="lazy"/>
+          <div className="lobby-duel-copy">
+            <h2>交界行动</h2>
+            <p>3D 回合战术 · 编排 5 秒行动，同步回放</p>
+          </div>
+          <span className="lobby-duel-action">进入训练场 <ArcadeIcon name="chevron"/></span>
         </a>
       </div>
       <section className="lobby-library" id="library" aria-labelledby="library-title">

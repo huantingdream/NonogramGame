@@ -2,6 +2,7 @@
 *-debug.log
 node_modules/
 dist/
+/dist-cqb-preview/
 /.local/
 /data/
 /source.tar.gz

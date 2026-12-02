@@ -6,6 +6,7 @@ COPY index.html vite.config.js ./
 COPY jianghu ./jianghu
 COPY market ./market
 COPY duel ./duel
+COPY cqb ./cqb
 COPY src ./src
 COPY shared ./shared
 COPY public ./public
