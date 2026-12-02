@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS market_rooms (
+  code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  host_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  capacity TINYINT UNSIGNED NOT NULL,
+  state JSON NOT NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  FOREIGN KEY (host_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS market_members (
+  room_code CHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  user_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (room_code, user_id),
+  INDEX member_rooms (user_id, room_code),
+  FOREIGN KEY (room_code) REFERENCES market_rooms(code) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

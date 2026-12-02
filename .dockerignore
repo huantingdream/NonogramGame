@@ -1,12 +1,13 @@
 .git
 node_modules
 dist
+.local
 .env*
 private
 backups
-*.png
 *.sql*
 !server/migrations/*.sql
+tests
 test-results
 playwright-report
 

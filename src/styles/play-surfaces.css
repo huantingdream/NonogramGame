@@ -1,0 +1,194 @@
+/* Shared controls sit on the same paper surface as the board and dialogs. */
+:root {
+  --action-fill: #286249;
+  --action-hover: #1f4e3a;
+  --action-ink: #fffdf5;
+  --key-bed: color-mix(in srgb, var(--paper) 80%, var(--soft-line));
+  --key-shadow: 0 1px 2px rgb(24 51 38 / 10%);
+  --key-radius: 9px;
+}
+:root[data-theme="dark"] {
+  --action-fill: #a8d7b4;
+  --action-hover: #bde3c6;
+  --action-ink: #152d21;
+}
+
+.control-panel .field-group { margin: 0 0 22px; }
+.control-panel .field-label { align-items: center; margin-bottom: 9px; }
+.field-label > span { color: var(--ink); font-size: .84rem; }
+.field-label output { color: var(--muted); font-size: .8125rem; text-align: right; line-height: 1.4; }
+.segmented {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 3px;
+  background: var(--key-bed);
+  border: 1px solid var(--soft-line);
+  border-radius: var(--key-radius);
+}
+.segmented button {
+  min-height: 37px;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.segmented button:hover { color: var(--ink); background: var(--white); }
+.segmented button[aria-checked="true"] {
+  color: var(--blue);
+  background: var(--white);
+  border-color: color-mix(in srgb, var(--blue) 27%, var(--soft-line));
+  box-shadow: var(--key-shadow);
+}
+
+.primary-button, .modal .primary-button, .submit-button,
+[data-theme="dark"] :is(.primary-button, .submit-button), [data-theme="dark"] .modal .primary-button {
+  color: var(--action-ink);
+  background: var(--action-fill);
+  border-radius: var(--key-radius);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--action-fill) 74%, #16271b);
+  font-weight: 700;
+}
+.primary-button { min-height: 45px; }
+.primary-button:hover:not(:disabled), .submit-button:hover:not(:disabled) {
+  transform: none;
+  background: var(--action-hover);
+  box-shadow: var(--key-shadow);
+}
+.secondary-button, .undo-button {
+  color: var(--blue);
+  background: var(--white);
+  border: 1px solid var(--soft-line);
+  border-radius: var(--key-radius);
+  font-weight: 650;
+}
+[data-theme="dark"] .secondary-button { border-color: var(--soft-line); }
+:is(.undo-button, .secondary-button):hover:not(:disabled),
+[data-theme="dark"] :is(.undo-button, .secondary-button):hover:not(:disabled) {
+  color: var(--blue);
+  background: var(--blue-soft);
+  border-color: color-mix(in srgb, var(--blue) 35%, var(--soft-line));
+}
+:is(.undo-button, .secondary-button):disabled, [data-theme="dark"] .undo-button:disabled {
+  color: var(--muted);
+  background: var(--key-bed);
+  opacity: .56;
+}
+.secondary-button.danger-button {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--soft-line));
+  background: color-mix(in srgb, var(--danger) 7%, var(--white));
+}
+.control-panel > .mini-guide {
+  position: relative;
+  inset: auto;
+  margin: 23px 0 0;
+  padding: 14px 0 0;
+  gap: 9px;
+  border-top: 1px dashed var(--line);
+}
+.mini-guide .guide-icon { color: var(--blue); }
+.control-panel .mini-guide p { color: var(--muted); font-size: .875rem; line-height: 1.65; }
+.control-panel .mini-guide strong { color: var(--ink); }
+
+.board-toolbar { gap: 12px; }
+.board-toolbar:empty { display: none; }
+.board-actions { flex-wrap: wrap; gap: 8px; }
+.tool-switch, .auth-mode-switch, .number-pad,
+[data-theme="dark"] :is(.tool-switch, .auth-mode-switch, .number-pad) {
+  background: var(--key-bed);
+  border-radius: var(--key-radius);
+}
+.tool-switch button, .auth-mode-switch button, .number-pad button { border-radius: 6px; }
+.tool-switch button:is([aria-checked="true"], [aria-pressed="true"]),
+.auth-mode-switch button[aria-selected="true"] {
+  color: var(--blue);
+  background: var(--white);
+  box-shadow: var(--key-shadow);
+}
+.fill-swatch { width: 13px; height: 13px; background: var(--blue); box-shadow: none; border-radius: 2px; }
+.desktop-tip { margin-top: 13px; color: var(--muted); font-size: .73rem; line-height: 1.6; }
+
+.modal {
+  border: 1px solid var(--soft-line);
+  border-radius: 17px;
+  box-shadow: 0 22px 78px rgb(14 32 24 / 22%);
+}
+.modal::backdrop { background: rgb(18 39 29 / 48%); }
+.modal-close { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; }
+.modal-kicker { color: var(--blue); font: 700 .66rem/1.3 ui-monospace, monospace; letter-spacing: .13em; }
+.modal h2 { padding-inline-end: 20px; }
+.victory-modal h2, .signed-in-panel h2 { padding-inline-end: 0; }
+.victory-badge, [data-theme="dark"] .victory-badge { color: var(--blue); background: var(--blue-soft); box-shadow: var(--key-shadow); }
+.victory-score-card, [data-theme="dark"] .victory-score-card {
+  background: var(--paper);
+  border-color: var(--soft-line);
+}
+.form-field input:focus, .leaderboard-filters select:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 14%, transparent);
+}
+.leaderboard-list .rank, [data-theme="dark"] .leaderboard-list .rank { background: var(--key-bed); }
+.leaderboard-list li:nth-child(-n+3) .rank, [data-theme="dark"] .leaderboard-list li:nth-child(-n+3) .rank {
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+.leaderboard-list li.is-me, [data-theme="dark"] .leaderboard-list li.is-me {
+  background: var(--blue-soft);
+  box-shadow: inset 0 0 0 1px var(--blue);
+  animation: none;
+}
+.leaderboard-list li.is-me .rank, [data-theme="dark"] .leaderboard-list li.is-me .rank { box-shadow: var(--key-shadow); }
+.toast, [data-theme="dark"] .toast { color: #fffdf5; background: #244535; box-shadow: var(--shadow-sm); }
+.game-search { background: var(--paper); border-color: var(--soft-line); border-radius: 9px; }
+.game-categories { gap: 6px; }
+.game-categories button { border-radius: 7px; font-weight: 650; }
+.game-categories button[aria-pressed="true"] { color: var(--action-ink); background: var(--action-fill); border-color: var(--action-fill); }
+.recent-game-list button { min-height: 32px; padding: 4px 10px; color: var(--muted); border-radius: 6px; }
+.game-library { gap: 8px; scrollbar-width: thin; }
+.game-card {
+  align-items: flex-start;
+  min-height: 99px;
+  padding: 14px 13px 30px;
+  border-radius: 10px;
+}
+.game-card:hover, [data-theme="dark"] .game-card:hover { background: var(--paper); box-shadow: var(--key-shadow); transform: none; }
+.game-card[aria-current="true"], [data-theme="dark"] .game-card[aria-current="true"] { background: var(--blue-soft); border-color: var(--blue); }
+.game-card-copy { min-width: 0; }
+.game-card-copy strong { margin: 0 0 3px; font-size: .95rem; }
+.game-card-tag { bottom: 9px; }
+.stats-overview, .daily-streak-card { margin-top: 16px; }
+.stats-overview > div, .daily-streak-card > div { border-radius: 10px; }
+:is(.modal, .control-panel, .board-toolbar) button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+@media (max-width: 620px) {
+  .control-panel .field-group { margin-bottom: 16px; }
+  .segmented button { min-height: 40px; }
+  .board-toolbar, [data-theme="dark"] .board-toolbar { background: var(--white); }
+  .board-actions { display: flex; flex-wrap: wrap; }
+  .board-actions > button { flex: 1 1 auto; }
+  .modal:not(.game-picker-modal) { border-radius: 18px 18px 0 0; }
+  .modal::before, [data-theme="dark"] .modal::before { background: var(--line); }
+  .game-card { align-items: center; min-height: 64px; padding: 9px 12px; gap: 9px; }
+  .stats-overview > div { padding: 10px; }
+}
+
+/* Keep in-game controls tactile, with the same short edge as the forest tiles. */
+.control-panel, .board-toolbar { --key-radius: 5px; }
+.control-panel .segmented, .board-toolbar .tool-switch, .board-toolbar .number-pad {
+  background: color-mix(in srgb, var(--forest-paper) 50%, var(--paper));
+  border: 1px solid var(--soft-line);
+  border-radius: 6px;
+}
+.control-panel .segmented button[aria-checked="true"],
+.board-toolbar .tool-switch button:is([aria-checked="true"], [aria-pressed="true"]) {
+  color: var(--forest-ink);
+  background: var(--forest-raised);
+  border-radius: 4px;
+  box-shadow: 0 2px 0 var(--forest-shadow);
+}
+.board-toolbar :is(.undo-button, .secondary-button):not(:disabled) {
+  box-shadow: 0 2px 0 var(--forest-shadow);
+}

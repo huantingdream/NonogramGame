@@ -2,7 +2,7 @@
 // 首屏主题由 index.html 内联脚本先行设置，这里负责切换按钮与后续变更。
 
 const THEME_KEY = "gejian:theme";
-const THEME_COLORS = { light: "#2547e4", dark: "#0e1326" };
+const THEME_COLORS = { light: "#f6f5ef", dark: "#17251f" };
 
 function readSaved() {
   try {
@@ -37,16 +37,17 @@ export function initTheme() {
       icon.classList.toggle("icon-moon", !dark);
     }
     button.setAttribute("aria-label", dark ? "切换到浅色模式" : "切换到深色模式");
+    button.title = button.getAttribute("aria-label");
     button.setAttribute("aria-pressed", String(dark));
   }
 
   apply(readSaved() || (system.matches ? "dark" : "light"));
 
-  system.addEventListener("change", (event) => {
+  function onSystemChange(event) {
     if (!readSaved()) apply(event.matches ? "dark" : "light");
-  });
+  }
 
-  button.addEventListener("click", () => {
+  function onClick() {
     const next = currentTheme() === "dark" ? "light" : "dark";
     try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
 
@@ -71,5 +72,12 @@ export function initTheme() {
         { duration: 520, easing: "cubic-bezier(.2,.75,.25,1)", pseudoElement: "::view-transition-new(root)" }
       );
     }).catch(() => {});
-  });
+  }
+
+  system.addEventListener("change", onSystemChange);
+  button.addEventListener("click", onClick);
+  return () => {
+    system.removeEventListener("change", onSystemChange);
+    button.removeEventListener("click", onClick);
+  };
 }

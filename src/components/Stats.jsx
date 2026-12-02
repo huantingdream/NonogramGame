@@ -36,10 +36,11 @@ export function Stats() {
       </div>
       <div className="stats-overview" id="statsOverview"><div><span>总对局</span><strong>{state.summary.total}</strong></div><div><span>完成次数</span><strong>{state.summary.wins}</strong></div><div><span>累计游戏时间</span><strong>{formatElapsed(state.summary.totalSeconds)}</strong></div></div>
       <h3 className="stats-section-title">各游戏最佳</h3>
-      <div className="stats-best-list" id="statsBestList">{state.best.length ? GAMES.filter(g => state.best.some(p => p.game === g.id)).map(g => {
-        const play = state.best.find(p => p.game === g.id);
-        return <div key={g.id}>{icon(g.id)} {g.name}<small>{label(play)} · {['2048', 'watermelon', 'tetris'].includes(g.id) ? '记录' : '完成'} {play.completions} 局</small><strong>{scoreLabel(play)}</strong></div>;
-      }) : <p className="stats-empty">还没有完成过任何一局，去玩一把吧。</p>}</div>
+      <div className="stats-best-list" id="statsBestList">{state.best.length ? GAMES.flatMap(g =>
+        state.best.filter(play => play.game === g.id).sort((a,b) => a.size - b.size).map(play =>
+          <div key={`${g.id}-${play.size}`}>{icon(g.id)} {g.name}<small>{label(play)} · {['2048', 'watermelon', 'tetris'].includes(g.id) ? '记录' : '完成'} {play.completions} 局</small><strong>{scoreLabel(play)}</strong></div>
+        )
+      ) : <p className="stats-empty">还没有完成过任何一局，去玩一把吧。</p>}</div>
       <h3 className="stats-section-title">最近 20 条成绩</h3>
       <div className="stats-recent-list" id="statsRecentList">{state.recent.length ? state.recent.map(play => <div key={play.id}>{icon(play.game)} {gameName(play.game)}<small>{label(play)} · {new Date(play.ts).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}{play.gameOver ? ' · 未通关' : ''}</small><strong>{scoreLabel(play)}</strong></div>) : <p className="stats-empty">暂无记录。</p>}</div>
     </Modal>

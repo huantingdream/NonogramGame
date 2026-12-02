@@ -7,7 +7,8 @@ export function summarizePlays(plays) {
     result.summary.total++; result.summary.totalSeconds += p.elapsedSeconds;
     if (!p.gameOver) result.summary.wins++;
     if (p.gameOver && !['2048','watermelon','tetris'].includes(p.game)) continue;
-    const old = best.get(p.game), completions = (old?.completions || 0) + 1;
+    const group = p.game === 'sokoban' ? `${p.game}:${p.size}` : p.game;
+    const old = best.get(group), completions = (old?.completions || 0) + 1;
     const compare = (a,b) => {
       for (const [field,direction] of scoreOrder(p.game)) {
         const key = field === 'createdAt' ? 'ts' : field, diff = a[key] - b[key];
@@ -15,7 +16,7 @@ export function summarizePlays(plays) {
       }
       return 0;
     };
-    best.set(p.game, {...(!old || compare(p,old) < 0 ? p : old), completions});
+    best.set(group, {...(!old || compare(p,old) < 0 ? p : old), completions});
   }
   result.best = [...best.values()];
   result.recent = [...plays].sort((a,b) => b.ts-a.ts || b.id.localeCompare(a.id)).slice(0,20);

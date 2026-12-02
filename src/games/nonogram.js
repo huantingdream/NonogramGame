@@ -247,21 +247,24 @@ function buildGuaranteedUniqueFallback(size, seed) {
   return solution;
 }
 
-async function generateSolution(size, config, requestId) {
-  const baseSeed = randomSeed();
+async function prepare(isCurrent, options) {
+  const baseSeed = options?.seed ?? randomSeed();
+  const size = options?.size ?? state.size;
+  const difficulty = options?.difficulty ?? state.difficulty;
+  const config = difficultyConfig[difficulty];
   const maxAttempts = size === 5 ? 80 : size === 10 ? 50 : 35;
-
+  await waitForNextFrame();
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    if (requestId !== state.generationRequestId) return null;
+    if (!isCurrent()) return null;
     const seed = (baseSeed + Math.imul(attempt, 2654435761)) >>> 0;
     const solution = buildCandidateSolution(size, config, seed);
-    if (countPuzzleSolutions(solution) === 1) return { solution, seed };
+    if (countPuzzleSolutions(solution) === 1) return { solution, seed: options?.seed ?? seed, size, difficulty };
     if (size === 15 || attempt % 3 === 2) await waitForNextFrame();
   }
 
-  if (requestId !== state.generationRequestId) return null;
+  if (!isCurrent()) return null;
   const fallbackSeed = (baseSeed + 2246822519) >>> 0;
-  return { solution: buildGuaranteedUniqueFallback(size, fallbackSeed), seed: fallbackSeed };
+  return { solution: buildGuaranteedUniqueFallback(size, fallbackSeed), seed: options?.seed ?? fallbackSeed, size, difficulty };
 }
 
 // ---------------------------------------------------------------------------
@@ -278,13 +281,15 @@ function getLayoutMetrics() {
   const mobile = window.innerWidth <= 620;
   const preferredCellSize = state.size === 5 ? 47 : state.size === 10 ? 33 : 25;
 
+  const stageWidth = document.querySelector(".board-stage")?.clientWidth || Math.max(window.innerWidth - 52, 240);
   if (!mobile) {
     const clueWidth = state.size === 5 ? 72 : state.size === 10 ? 100 : 118;
     const clueHeight = state.size === 5 ? 74 : state.size === 10 ? 100 : 116;
-    return { cellSize: preferredCellSize, clueWidth, clueHeight, clueFontSize: 13 };
+    // The settings column can narrow the board on tablets in landscape.
+    const cellSize = Math.min(preferredCellSize, Math.max(12, Math.floor((stageWidth - clueWidth - 12) / state.size)));
+    return { cellSize, clueWidth, clueHeight, clueFontSize: 13 };
   }
 
-  const stageWidth = document.querySelector(".board-stage")?.clientWidth || Math.max(window.innerWidth - 52, 240);
   const clueWidth = state.size === 5 ? 56 : state.size === 10 ? 66 : 78;
   const availableForCells = Math.max(stageWidth - clueWidth - 6, state.size * 12);
   const cellSize = Math.min(preferredCellSize, Math.floor(availableForCells / state.size));
@@ -499,12 +504,13 @@ function submitPuzzle() {
 
 function revealStartingHints(count) {
   if (!count) return;
+  const random = makeSeededRandom(state.puzzleSeed);
   const filledCells = [];
   state.solution.forEach((row, rowIndex) => row.forEach((filled, colIndex) => {
     if (filled) filledCells.push([rowIndex, colIndex]);
   }));
   for (let index = 0; index < Math.min(count, filledCells.length); index += 1) {
-    const pick = Math.floor(Math.random() * filledCells.length);
+    const pick = Math.floor(random() * filledCells.length);
     const [row, col] = filledCells.splice(pick, 1)[0];
     state.player[row][col] = 1;
     els.grid.querySelector(`[data-row="${row}"][data-col="${col}"]`)?.classList.add("hinted");
@@ -512,37 +518,37 @@ function revealStartingHints(count) {
   renderPlayerState();
 }
 
-async function newGame() {
+async function newGame(options) {
   ctx.closeVictory();
   const requestId = ++state.generationRequestId;
-  const requestedSize = state.size;
-  const requestedDifficulty = state.difficulty;
-  const config = difficultyConfig[requestedDifficulty];
   state.generating = true;
   ctx.timer.reset();
-  ctx.setTitle(`${requestedSize} × ${requestedSize} · 正在生成…`);
+  ctx.setTitle(`${state.size} × ${state.size} · 正在生成…`);
   ctx.setStatus("generating");
   els.newGameButton.setAttribute("aria-busy", "true");
-  await waitForNextFrame();
+  const isCurrent = () => requestId === state.generationRequestId && state.active;
+  const generated = await prepare(isCurrent, options);
+  if (!generated || !isCurrent()) return false;
+  applyPuzzle(generated);
+  return true;
+}
 
-  const generated = await generateSolution(requestedSize, config, requestId);
-  if (!generated || requestId !== state.generationRequestId || !state.active) return false;
-
+function applyPuzzle(generated) {
+  const config = difficultyConfig[generated.difficulty];
   state.solution = generated.solution;
-  state.player = Array.from({ length: requestedSize }, () => Array(requestedSize).fill(0));
+  state.player = Array.from({ length: generated.size }, () => Array(generated.size).fill(0));
   state.history = [];
   state.completed = false;
   state.generating = false;
   state.puzzleSeed = generated.seed >>> 0;
   state.puzzleId = Math.abs(generated.seed % 10000);
-  ctx.setTitle(`${requestedSize} × ${requestedSize} · ${config.label}`);
+  ctx.setTitle(`${generated.size} × ${generated.size} · ${config.label}`);
   ctx.setPuzzleNumber(state.puzzleId);
   renderGrid();
   revealStartingHints(config.hints);
   ctx.setStatus("idle");
   updateUndoButton();
   els.newGameButton.removeAttribute("aria-busy");
-  return true;
 }
 
 function continuePointerDrag(cell) {
@@ -593,9 +599,6 @@ function playBoardWave() {
 
 function mountControlPanel() {
   ctx.els.controlPanel.innerHTML = `
-    <div class="eyebrow"><span></span> PUZZLE SETUP</div>
-    <h1>今天，拼出<br /><em>什么图案？</em></h1>
-
     <div class="field-group">
       <div class="field-label"><span>难度</span><output id="nonogramDifficultyDescription">${difficultyConfig[state.difficulty].description}</output></div>
       <div class="segmented" id="nonogramDifficultyPicker" role="radiogroup" aria-label="选择难度">
@@ -936,16 +939,20 @@ export default {
     }
   },
 
+  prepare,
   newGame,
 
-  mount(context) {
+  mount(context, prepared, options) {
     ctx = context;
     state.active = true;
+    state.size = prepared?.size ?? options?.size ?? state.size;
+    state.difficulty = prepared?.difficulty ?? options?.difficulty ?? state.difficulty;
     mountControlPanel();
     mountToolbar();
     mountBoard();
     registerWebMcpTools();
-    newGame();
+    if (prepared) applyPuzzle(prepared);
+    else return newGame(options);
   },
 
   unmount() {

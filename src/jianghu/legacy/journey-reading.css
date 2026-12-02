@@ -1,0 +1,22 @@
+.jh-enemy-intent {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px .6em;
+  font-size: .875rem; line-height: 1.5;
+}
+.jh-enemy-intent strong { color: var(--jh-wax); }
+.jh-enemy-intent span { color: var(--jh-ink); }
+.jh-focus-value {
+  display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+  color: var(--jh-accent); font-size: .8125rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.jh-vital b { color: var(--jh-ink); }
+.jh-choices button[data-unavailable]:disabled { opacity: 1; border-style: dashed; }
+.jh-choices button[data-unavailable] strong { color: var(--jh-muted); }
+.jh-last-action-label { margin-right: .55em; color: var(--jh-ink); white-space: nowrap; }
+.jh-round-note {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 1em;
+  margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--jh-line);
+  font-size: .875rem; line-height: 1.5; color: var(--jh-muted);
+}
+.jh-round-note > div { display: inline-flex; flex-wrap: wrap; gap: .6em; }
+.jh-round-note strong, .jh-round-note b { color: var(--jh-ink); }
+.jh-round-note span { white-space: nowrap; font-variant-numeric: tabular-nums; }

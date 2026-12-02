@@ -46,3 +46,13 @@ jobs:
             sleep 1
           done
           npm run test:browser
+      - name: Jianghu cloud save browser regression
+        env:
+          APP_ORIGIN: http://127.0.0.1:3100
+          GEJIAN_TEST_URL: http://127.0.0.1:3100
+        run: |
+          node server/index.js > /tmp/gejian-app.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID"' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:3100/api/health
+          npm run test:browser:cloud

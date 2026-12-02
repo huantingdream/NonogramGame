@@ -16,6 +16,7 @@ export function scoreLabel(score) {
   return formatElapsed(score.elapsedSeconds);
 }
 export function scoreDetail(score) {
+  if (score.game === 'sokoban') return `第 ${score.size - 900} 关`;
   if (score.game === 'reaction') return '5 次平均';
   if (score.game === 'aim') return `准确率 ${score.shots ? Math.round(score.hits / score.shots * 100) : 0}%`;
   if (score.game === '2048' || score.game === 'watermelon' || score.game === 'tetris') return `用时 ${formatElapsed(score.elapsedSeconds)}`;

@@ -1,4 +1,4 @@
-import { animate, pop, enterBoard } from '../core/motion.js';
+import { animate, enterBoard } from '../core/motion.js';
 // 扫雷：点开所有安全格即获胜，点到雷就失败。
 // 第一次点击必定安全（雷在首击后才布置，并避开首击格及周围）。
 
@@ -91,6 +91,21 @@ function generateField(safeRow, safeCol, seed) {
   return { mineField, adjacent };
 }
 
+// 玩家快开与求解器共用数字格的邻域，旗和问号按相同规则计数。
+function constraintOf(row, col, revealed, flags, adjacent) {
+  const rows = revealed.length, cols = revealed[0].length;
+  const hidden = [];
+  let flagCount = 0;
+  for (let r = Math.max(0, row - 1); r <= Math.min(rows - 1, row + 1); r++) {
+    for (let c = Math.max(0, col - 1); c <= Math.min(cols - 1, col + 1); c++) {
+      if (revealed[r][c]) continue;
+      if (flags[r][c]) flagCount++;
+      else hidden.push(r * cols + c);
+    }
+  }
+  return { hidden, need: adjacent[row][col] - flagCount };
+}
+
 // 纯逻辑求解器：只用经典推理规则，从首击格模拟通关，返回被迫猜测的次数。
 // 规则一：数字格已标旗数等于数字 → 其余未知格安全；
 // 规则二：数字格的未知格数等于剩余雷数 → 这些未知格全是雷；
@@ -122,19 +137,6 @@ function countForcedGuesses(mineField, adjacent, firstRow, firstCol) {
     }
   };
 
-  const constraintOf = (row, col) => {
-    const hidden = [];
-    let flagCount = 0;
-    for (let r = row - 1; r <= row + 1; r += 1) {
-      for (let c = col - 1; c <= col + 1; c += 1) {
-        if (r < 0 || r >= rows || c < 0 || c >= cols || revealed[r][c]) continue;
-        if (flagged[r][c]) flagCount += 1;
-        else hidden.push(r * cols + c);
-      }
-    }
-    return { hidden, need: adjacent[row][col] - flagCount };
-  };
-
   revealFlood(firstRow, firstCol);
 
   for (;;) {
@@ -145,7 +147,7 @@ function countForcedGuesses(mineField, adjacent, firstRow, firstCol) {
     for (let row = 0; row < rows; row += 1) {
       for (let col = 0; col < cols; col += 1) {
         if (!revealed[row][col] || adjacent[row][col] === 0) continue;
-        const { hidden, need } = constraintOf(row, col);
+        const { hidden, need } = constraintOf(row, col, revealed, flagged, adjacent);
         if (!hidden.length) continue;
         if (need === 0) {
           hidden.forEach((index) => revealFlood(Math.floor(index / cols), index % cols));
@@ -266,7 +268,6 @@ function renderPlayerState(origin = null) {
       const showMine = state.over && isMine && !flagged;
 
       const wasRevealed = cell.classList.contains("revealed");
-      const previousMark = cell.textContent;
       cell.classList.toggle("revealed", revealed);
       cell.classList.toggle("flagged", flagged && !revealed);
       cell.classList.toggle("questioned", questioned && !revealed && !showMine);
@@ -293,10 +294,10 @@ function renderPlayerState(origin = null) {
       if (revealed && !wasRevealed) {
         const delay = origin ? Math.min(180, Math.hypot(row - origin[0], col - origin[1]) * 22) : 0;
         animate(cell, [
-          { opacity: .3, scale: '.82', backgroundColor: '#e9edf6' },
-          { opacity: 1, scale: '1', backgroundColor: isMine ? '#e45050' : '#ffffff' }
+          { backgroundColor: 'var(--forest-grass)', offset: 0 },
+          { offset: 1 }
         ], { duration: 240, delay, fill: 'backwards' });
-      } else if (previousMark !== cell.textContent) pop(cell);
+      }
 
       const label = revealed
         ? (isMine ? "雷" : state.adjacent[row][col] === 0 ? "空白" : `周围 ${state.adjacent[row][col]} 颗雷`)
@@ -316,43 +317,53 @@ function updateMineCounter() {
 // 交互
 // ---------------------------------------------------------------------------
 
-function reveal(row, col) {
-  if (state.over || state.revealed[row][col] || state.flags[row][col]) return;
-  // 「?」只是备忘标记，不阻止翻开；翻开时顺手清掉。
-  state.questions[row][col] = false;
+function uncover(board, row, col) {
+  const { revealed, flags, questions, mineField, adjacent } = board;
+  if (board.over || flags[row][col]) return 'unchanged';
+  const rows = revealed.length, cols = revealed[0].length;
+  let queue = [[row, col]];
 
+  if (revealed[row][col]) {
+    if (adjacent[row][col] === 0) return 'unchanged';
+    const { hidden, need } = constraintOf(row, col, revealed, flags, adjacent);
+    if (need !== 0 || !hidden.length) return 'unchanged';
+    queue = hidden.map(index => [Math.floor(index / cols), index % cols]);
+  }
+
+  // 整次点击共用一个队列，同一个空白区域只计一次，整批结束后再结算。
+  while (queue.length) {
+    const [r, c] = queue.pop();
+    if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+    if (revealed[r][c] || flags[r][c]) continue;
+    revealed[r][c] = true;
+    questions[r][c] = false;
+    if (mineField[r][c]) return 'mine';
+    board.revealedCount++;
+    if (adjacent[r][c] === 0) {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr !== 0 || dc !== 0) queue.push([r + dr, c + dc]);
+        }
+      }
+    }
+  }
+  return 'opened';
+}
+
+function reveal(row, col) {
+  if (state.over || state.flags[row][col]) return;
   if (!state.started) {
     state.started = true;
     placeMines(row, col);
     ctx.timer.start();
     ctx.setStatus("active");
   }
-
-  if (state.mineField[row][col]) {
-    state.revealed[row][col] = true;
+  const result = uncover(state, row, col);
+  if (result === 'unchanged') return;
+  if (result === 'mine') {
     gameOver(false);
     return;
   }
-
-  // 洪水填充：连续翻开空白区域。
-  const { rows, cols } = config();
-  const queue = [[row, col]];
-  while (queue.length) {
-    const [r, c] = queue.pop();
-    if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
-    if (state.revealed[r][c] || state.flags[r][c]) continue;
-    state.revealed[r][c] = true;
-    state.questions[r][c] = false;
-    state.revealedCount += 1;
-    if (state.adjacent[r][c] === 0) {
-      for (let dr = -1; dr <= 1; dr += 1) {
-        for (let dc = -1; dc <= 1; dc += 1) {
-          if (dr !== 0 || dc !== 0) queue.push([r + dr, c + dc]);
-        }
-      }
-    }
-  }
-
   renderPlayerState([row, col]);
   checkWin();
 }
@@ -457,9 +468,6 @@ function newGame() {
 
 function mountControlPanel() {
   ctx.els.controlPanel.innerHTML = `
-    <div class="eyebrow"><span></span> PUZZLE SETUP</div>
-    <h1>小心脚下，<br /><em>雷在哪里？</em></h1>
-
     <div class="field-group">
       <div class="field-label"><span>难度</span><output id="minePresetDescription">${config().description}</output></div>
       <div class="segmented" id="minePresetPicker" role="radiogroup" aria-label="选择难度">
@@ -476,7 +484,7 @@ function mountControlPanel() {
 
     <div class="mini-guide">
       <span class="guide-icon" aria-hidden="true">✦</span>
-      <p><strong>数字是周围 8 格的雷数。</strong><br />第一次点击永远安全；每局题目都保证纯推理即可通关，不用猜。</p>
+      <p><strong>数字是周围 8 格的雷数。</strong><br />周围旗数与数字相等时，在「翻开」模式点数字，就能一起翻开旁边未插旗的格子。</p>
     </div>
   `;
 
@@ -509,7 +517,7 @@ function mountToolbar() {
       <span class="mine-counter" title="剩余雷数"><span aria-hidden="true">✸</span><strong id="mineCounter">${config().mines}</strong></span>
     </div>
   `;
-  ctx.els.desktopTip.textContent = "左键翻开 · 右键循环：插旗 → ? → 取消 · 翻开全部安全格即获胜";
+  ctx.els.desktopTip.textContent = "点格翻开 · 右键切换旗子或问号 · 周围旗数齐了，点数字快速翻开邻格";
 
   ctx.els.boardToolbar.querySelector(".tool-switch").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-mode]");
@@ -554,7 +562,8 @@ export default {
   howTo: `
     <p>棋盘下埋着若干颗雷。翻开一个安全格后，<strong>数字表示周围 8 格里有多少颗雷</strong>。</p>
     <p>用推理找出所有安全格并翻开它们即获胜。确定是雷的格子可以<strong>插旗</strong>；拿不准的格子可以打<strong>「?」</strong>做备忘（右键循环：插旗 → ? → 取消），「?」不影响胜负，随时可以翻开。</p>
-    <p>第一次点击永远不会踩雷，而且每局题目都经过验证：<strong>只靠逻辑推理就能排完所有雷</strong>，不会遇到「二选一只能猜」的局面。点到雷本局立即结束，可以马上开新一局。</p>
+    <p>在<strong>翻开</strong>模式下，如果数字周围的旗数与数字相等，点这个数字就会翻开相邻未插旗的格子，包括标了问号的格子。旗插错也会踩雷。</p>
+    <p>第一步可以放心翻开，起点和相邻格都安全。点到雷本局结束。</p>
   `,
   sizes: [
     { value: 81, label: "9 × 9" },
@@ -600,11 +609,12 @@ export default {
   }
 };
 
-// 供自动化测试验证免猜生成逻辑（不影响游戏本身）。
+// 供自动化测试验证布雷与翻格规则。
 export const __testing = {
   state,
   presets,
   generateField,
   countForcedGuesses,
+  uncover,
   placeMines
 };

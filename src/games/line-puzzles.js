@@ -19,19 +19,28 @@ function createLineGame(kind) {
           const count = puzzle.edges.reduce((sum, e, k) => sum + (e.cells.includes(i) && values[k] === 1 ? 1 : 0), 0);
           buttons += `<span data-clue="${i}" class="loop-clue ${count === v ? 'satisfied' : count > v ? 'overfull' : ''}" style="${position(i % n + .5, Math.floor(i / n) + .5)}">${v}</span>`;
         });
-        for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) drawing += `<circle cx="${x + .5}" cy="${y + .5}" r=".045" class="loop-dot" data-dot="${y * (n + 1) + x}"/>`;
         puzzle.edges.forEach((e, i) => {
           const ax = e.a % (n + 1) + .5, ay = Math.floor(e.a / (n + 1)) + .5, bx = e.b % (n + 1) + .5, by = Math.floor(e.b / (n + 1)) + .5;
           drawing += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" class="guide-line"/><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" pathLength="1" data-stroke="${i}-0" class="drawn-line animated-stroke"/>`;
           buttons += `<button type="button" class="edge-hit ${e.horizontal ? 'horizontal' : 'vertical'}" data-edge="${i}" style="${position(e.x, e.y)}" aria-label="${e.horizontal ? '横' : '竖'}边，第 ${Math.floor(e.y) + 1} 行第 ${Math.floor(e.x) + 1} 列，${values[i] === 1 ? '已画线' : values[i] === -1 ? '已排除' : '未标记'}" aria-pressed="${values[i] === 1}">${values[i] === -1 ? '×' : ''}</button>`;
         });
+        // Paint the trail posts above the lines, so a branching warning stays visible.
+        for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) {
+          drawing += `<rect x="${x + .43}" y="${y + .43}" width=".14" height=".14" class="loop-dot" data-dot="${y * (n + 1) + x}"/>`;
+        }
       } else {
         const counts = bridgeCounts(puzzle, values);
+        drawing += `<defs>
+          <pattern id="bridge-deck-h" patternUnits="userSpaceOnUse" width=".18" height=".18">
+            <rect width=".18" height=".18" class="deck-plank"/><rect width=".038" height=".18" class="deck-joint"/>
+          </pattern>
+          <pattern id="bridge-deck-v" href="#bridge-deck-h" patternTransform="rotate(90)"/>
+        </defs>`;
         puzzle.edges.forEach((e, i) => {
           const a = puzzle.islands[e.a], b = puzzle.islands[e.b], horizontal = a.y === b.y;
           drawing += `<line x1="${a.x+.5}" y1="${a.y+.5}" x2="${b.x+.5}" y2="${b.y+.5}" class="guide-line"/>`;
-          const offsets = [0, .06];
-          offsets.forEach((offset, stroke) => { drawing += `<line x1="${a.x+.5+(horizontal?0:offset)}" y1="${a.y+.5+(horizontal?offset:0)}" x2="${b.x+.5+(horizontal?0:offset)}" y2="${b.y+.5+(horizontal?offset:0)}" pathLength="1" data-stroke="${i}-${stroke}" class="drawn-line animated-stroke"/>`; });
+          const offsets = [0, .1];
+          offsets.forEach((offset, stroke) => { drawing += `<line x1="${a.x+.5+(horizontal?0:offset)}" y1="${a.y+.5+(horizontal?offset:0)}" x2="${b.x+.5+(horizontal?0:offset)}" y2="${b.y+.5+(horizontal?offset:0)}" pathLength="1" data-stroke="${i}-${stroke}" class="drawn-line animated-stroke ${horizontal?'deck-h':'deck-v'}"/>`; });
           const length = (Math.abs(a.x-b.x)+Math.abs(a.y-b.y)-.65)*100/span;
           buttons += `<button type="button" class="edge-hit ${horizontal?'horizontal':'vertical'}" data-edge="${i}" style="${position((a.x+b.x)/2,(a.y+b.y)/2)};${horizontal?'width':'height'}:${length}%" aria-label="岛 ${e.a+1} 到岛 ${e.b+1}，${values[i]} 座桥" aria-pressed="${values[i]>0}"></button>`;
         });
@@ -83,7 +92,7 @@ function createLineGame(kind) {
       first.classList.toggle('is-drawn', value > 0);
       if (!loop) {
         const horizontal = puzzle.islands[edge.a].y === puzzle.islands[edge.b].y;
-        first.style.transform = value === 2 ? `translate(${horizontal ? '0, -.06px' : '-.06px, 0'})` : 'translate(0, 0)';
+        first.style.transform = value === 2 ? `translate(${horizontal ? '0, -.1px' : '-.1px, 0'})` : 'translate(0, 0)';
         board.querySelector(`[data-stroke="${i}-1"]`).classList.toggle('is-drawn', value === 2);
       }
     });
@@ -134,7 +143,7 @@ function createLineGame(kind) {
     newGame,
     mount(context) {
       ctx = context; controller = new AbortController(); const options = {signal:controller.signal}; markMode = false;
-      ctx.els.controlPanel.innerHTML = `<div class="eyebrow"><span></span> LOGIC PUZZLE</div><h1>${loop?'循着线索，<br><em>画出一个环。':'一桥一线，<br><em>连接每座岛。'}</em></h1><div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${presets.map(v=>`<button type="button" role="radio" aria-checked="${n===v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div>${loop?'':'<div class="tile-score"><span>已连通岛屿</span><strong id="hashiLinked" aria-live="polite">—</strong></div>'}<button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>${loop?'数字决定四周的线条。':'数字决定岛屿的桥数。'}</strong><br>${loop?'不分叉、不交叉，只画一个闭环。':'蓝色描边是已连入主网的岛，全部连通即胜利。'}</p></div>`;
+      ctx.els.controlPanel.innerHTML = `<div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${presets.map(v=>`<button type="button" role="radio" aria-checked="${n===v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div>${loop?'':'<div class="tile-score"><span>已连通岛屿</span><strong id="hashiLinked" aria-live="polite">—</strong></div>'}<button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>${loop?'数字决定四周的线条。':'数字决定岛屿的桥数。'}</strong><br>${loop?'不分叉、不交叉，只画一个闭环。':'蓝色描边是已连入主网的岛，全部连通即胜利。'}</p></div>`;
       ctx.els.gameRoot.innerHTML = `<div class="line-board ${loop?'loop-board':'bridge-board'}" role="group" aria-label="${name}棋盘"></div>`;
       ctx.els.boardToolbar.innerHTML = `${loop?'<div class="tool-switch" aria-label="画线方式"><button type="button" data-mode="line" aria-pressed="true">画线</button><button type="button" data-mode="exclude" aria-pressed="false">× 排除</button></div>':''}<div class="board-actions"><button type="button" class="text-button" data-action="undo">↶ 撤销</button><button type="button" class="text-button" data-action="clear">清空</button><button type="button" class="secondary-button" data-action="check">检查答案</button></div>`;
       ctx.els.desktopTip.textContent = loop?'点击边画线 · 右键 / 排除模式标记 × · Tab 和空格也可操作':'点击岛屿之间的虚线：单桥 → 双桥 → 无桥 · Tab 和空格也可操作';

@@ -11,12 +11,15 @@ const difficultyConfig = {
 };
 
 const GRID_SIZE = 9;
+const digits = "123456789";
 
 const state = {
   difficulty: "easy",
   solution: null,   // 完整答案 9x9
   givens: null,     // boolean 9x9，是否为题目给出
   player: null,     // 0 表示空格
+  notes: null,      // 每格以升序字符串记录手写候选，如 "258"。
+  mode: "fill",
   selected: null,   // [row, col]
   history: [],
   completed: false,
@@ -101,7 +104,7 @@ function countSolutions(grid, limit = 2) {
 }
 
 // 在保证唯一解的前提下，中心对称地挖空到目标提示数。
-async function digHoles(solution, givensTarget, random, requestId) {
+async function digHoles(solution, givensTarget, random, isCurrent) {
   const puzzle = solution.map((row) => [...row]);
   let remaining = GRID_SIZE * GRID_SIZE;
 
@@ -123,7 +126,7 @@ async function digHoles(solution, givensTarget, random, requestId) {
   let processed = 0;
   for (const pair of pairs) {
     if (remaining - pair.length < givensTarget) continue;
-    if (requestId !== state.generationRequestId) return null;
+    if (!isCurrent()) return null;
 
     const backup = pair.map(([row, col]) => puzzle[row][col]);
     pair.forEach(([row, col]) => { puzzle[row][col] = 0; });
@@ -141,15 +144,16 @@ async function digHoles(solution, givensTarget, random, requestId) {
   return puzzle;
 }
 
-async function generatePuzzle(requestId) {
-  const seed = randomSeed();
+async function prepare(isCurrent, options) {
+  const seed = options?.seed ?? randomSeed();
+  const difficulty = options?.difficulty ?? state.difficulty;
+  await waitForNextFrame();
+  if (!isCurrent()) return null;
   const random = makeSeededRandom(seed);
   const solution = emptyGrid();
   fillGrid(solution, random);
-  const givensTarget = difficultyConfig[state.difficulty].givens;
-  const puzzle = await digHoles(solution, givensTarget, random, requestId);
-  if (!puzzle) return null;
-  return { solution, puzzle, seed };
+  const puzzle = await digHoles(solution, difficultyConfig[difficulty].givens, random, isCurrent);
+  return puzzle && isCurrent() ? { solution, puzzle, seed, difficulty } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -178,6 +182,40 @@ function renderGrid() {
   enterBoard(grid);
 }
 
+function sharesUnit(r, c, row, col) {
+  return r === row || c === col ||
+    (Math.floor(r / 3) === Math.floor(row / 3) && Math.floor(c / 3) === Math.floor(col / 3));
+}
+
+function renderCellContent(cell, value, notes, given) {
+  if (notes) {
+    if (cell.firstElementChild?.dataset.notes === notes) return;
+    const slots = Array.from(digits, digit =>
+      `<span class="sudoku-note" data-digit="${digit}">${notes.includes(digit) ? digit : ""}</span>`
+    ).join("");
+    cell.innerHTML = `<span class="sudoku-notes" data-notes="${notes}" aria-hidden="true">${slots}</span>`;
+    return;
+  }
+  const text = value ? String(value) : "";
+  if (!cell.firstElementChild && cell.textContent === text) return;
+  cell.textContent = text;
+  if (!given && value) pop(cell);
+}
+
+function updateInputControls() {
+  const inNotes = state.mode === "notes";
+  const selectedNotes = state.selected ? state.notes[state.selected[0]][state.selected[1]] : "";
+  for (const button of els.modeButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.sudokuMode === state.mode));
+  }
+  els.numberPad.setAttribute("aria-label", inNotes ? "候选笔记" : "数字输入");
+  for (const key of els.digitKeys) {
+    if (inNotes) key.setAttribute("aria-pressed", String(selectedNotes.includes(key.dataset.number)));
+    else key.removeAttribute("aria-pressed");
+  }
+  els.eraseButton.setAttribute("aria-label", inNotes ? "清除本格笔记" : "擦除");
+}
+
 function renderPlayerState() {
   const selectedValue = state.selected ? state.player[state.selected[0]][state.selected[1]] : 0;
 
@@ -203,9 +241,7 @@ function renderPlayerState() {
     const given = state.givens[row][col];
     const isSelected = state.selected && state.selected[0] === row && state.selected[1] === col;
     const sameValue = value !== 0 && selectedValue !== 0 && value === selectedValue;
-    const related = state.selected
-      && (state.selected[0] === row || state.selected[1] === col
-        || (Math.floor(state.selected[0] / 3) === Math.floor(row / 3) && Math.floor(state.selected[1] / 3) === Math.floor(col / 3)));
+    const related = state.selected && sharesUnit(row, col, state.selected[0], state.selected[1]);
     const isDup = dup.has(row * GRID_SIZE + col);
 
     cell.classList.toggle("given", given);
@@ -213,15 +249,15 @@ function renderPlayerState() {
     cell.classList.toggle("related", Boolean(related) && !isSelected);
     cell.classList.toggle("same-value", Boolean(sameValue) && !isSelected);
     cell.classList.toggle("dup", isDup);
-    const text = value === 0 ? "" : String(value);
-    if (cell.textContent !== text) {
-      cell.textContent = text;
-      if (!given) pop(cell);
-    }
-    cell.setAttribute("aria-label", `第 ${row + 1} 行，第 ${col + 1} 列，${value === 0 ? "空白" : `数字 ${value}${given ? "，题目给出" : ""}${isDup ? "，与同行/列/宫重复" : ""}`}`);
+    const notes = state.notes[row][col];
+    renderCellContent(cell, value, notes, given);
+    const label = value ? `数字 ${value}${given ? "，题目给出" : ""}${isDup ? "，与同行/列/宫重复" : ""}`
+      : notes ? `候选数字 ${Array.from(notes).join("、")}` : "空白";
+    cell.setAttribute("aria-label", `第 ${row + 1} 行，第 ${col + 1} 列，${label}`);
   });
 
   els.undoButton.disabled = state.history.length === 0;
+  updateInputControls();
 }
 
 // ---------------------------------------------------------------------------
@@ -229,14 +265,19 @@ function renderPlayerState() {
 // ---------------------------------------------------------------------------
 
 function pushHistory() {
-  state.history.push(state.player.map((row) => [...row]));
+  state.history.push({
+    player: state.player.map(row => [...row]),
+    notes: state.notes.map(row => [...row])
+  });
   if (state.history.length > 100) state.history.shift();
 }
 
 function undo() {
+  if (state.generating) return;
   const previous = state.history.pop();
   if (!previous) return;
-  state.player = previous.map((row) => [...row]);
+  state.player = previous.player;
+  state.notes = previous.notes;
   state.completed = false;
   ctx.closeVictory();
   ctx.setStatus("active");
@@ -251,12 +292,38 @@ function enterValue(value) {
     showToast("题目给出的数字不能修改");
     return;
   }
-  if (state.player[row][col] === value) return;
+  const notes = state.notes[row][col];
+  const digit = String(value);
+  if (state.mode === "notes") {
+    if (state.player[row][col]) {
+      showToast("请在空格里记候选数字");
+      return;
+    }
+    if (!value && !notes) return;
+    pushHistory();
+    if (!value) state.notes[row][col] = "";
+    else if (notes.includes(digit)) state.notes[row][col] = notes.replace(digit, "");
+    else state.notes[row][col] = Array.from(notes + digit).sort().join("");
+  } else {
+    if (state.player[row][col] === value && !notes) return;
+    pushHistory();
+    state.player[row][col] = value;
+    state.notes[row][col] = "";
+    if (value) {
+      state.notes.forEach((line, r) => line.forEach((marks, c) => {
+        if (marks && sharesUnit(r, c, row, col)) line[c] = marks.replace(digit, "");
+      }));
+    }
+  }
   ctx.timer.start();
-  pushHistory();
-  state.player[row][col] = value;
   ctx.setStatus("active");
   renderPlayerState();
+}
+
+function setMode(mode) {
+  if (state.completed || state.generating) return;
+  state.mode = mode;
+  updateInputControls();
 }
 
 function selectCell(row, col) {
@@ -308,7 +375,7 @@ function submitPuzzle() {
   return true;
 }
 
-async function newGame() {
+async function newGame(options) {
   ctx.closeVictory();
   const requestId = ++state.generationRequestId;
   state.generating = true;
@@ -316,14 +383,19 @@ async function newGame() {
   ctx.setTitle("9 × 9 · 正在生成…");
   ctx.setStatus("generating");
   els.newGameButton.setAttribute("aria-busy", "true");
-  await waitForNextFrame();
+  const isCurrent = () => requestId === state.generationRequestId && state.active;
+  const generated = await prepare(isCurrent, options);
+  if (!generated || !isCurrent()) return false;
+  applyPuzzle(generated);
+  return true;
+}
 
-  const generated = await generatePuzzle(requestId);
-  if (!generated || requestId !== state.generationRequestId || !state.active) return false;
-
+function applyPuzzle(generated) {
   state.solution = generated.solution;
   state.givens = generated.puzzle.map((row) => row.map((value) => value !== 0));
   state.player = generated.puzzle.map((row) => [...row]);
+  state.notes = generated.puzzle.map(row => row.map(() => ""));
+  state.mode = "fill";
   state.selected = null;
   state.history = [];
   state.completed = false;
@@ -335,7 +407,6 @@ async function newGame() {
   renderGrid();
   ctx.setStatus("idle");
   els.newGameButton.removeAttribute("aria-busy");
-  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,9 +415,6 @@ async function newGame() {
 
 function mountControlPanel() {
   ctx.els.controlPanel.innerHTML = `
-    <div class="eyebrow"><span></span> PUZZLE SETUP</div>
-    <h1>九个数字，<br /><em>能难倒你吗？</em></h1>
-
     <div class="field-group">
       <div class="field-label"><span>难度</span><output id="sudokuDifficultyDescription">${difficultyConfig[state.difficulty].description}</output></div>
       <div class="segmented" id="sudokuDifficultyPicker" role="radiogroup" aria-label="选择难度">
@@ -363,7 +431,7 @@ function mountControlPanel() {
 
     <div class="mini-guide">
       <span class="guide-icon" aria-hidden="true">✦</span>
-      <p><strong>每行、每列、每个粗线宫都要凑齐 1–9。</strong><br />题目保证只有一个正确解。</p>
+      <p><strong>每行、每列、每个粗线宫都要凑齐 1–9。</strong><br />还拿不准的数字可以记在「笔记」里，再点一次就能取消。</p>
     </div>
   `;
 
@@ -382,6 +450,10 @@ function mountControlPanel() {
 
 function mountToolbar() {
   ctx.els.boardToolbar.innerHTML = `
+    <div class="tool-switch sudoku-entry-modes" role="group" aria-label="数独输入模式">
+      <button type="button" data-sudoku-mode="fill" aria-pressed="true">填数</button>
+      <button type="button" data-sudoku-mode="notes" aria-pressed="false" aria-keyshortcuts="N">笔记</button>
+    </div>
     <div class="number-pad" role="group" aria-label="数字输入">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((value) =>
         `<button type="button" data-number="${value}">${value}</button>`
@@ -395,9 +467,18 @@ function mountToolbar() {
       <button class="submit-button" id="sudokuSubmitButton" type="button">提交答案</button>
     </div>
   `;
-  ctx.els.desktopTip.textContent = "点击格子后输入数字 · 方向键移动选择 · Delete 擦除 · ⌘/Ctrl + Z 撤回";
+  ctx.els.desktopTip.textContent = "方向键选格 · N 切换填数和笔记 · Delete 擦除 · ⌘/Ctrl + Z 撤回";
 
-  ctx.els.boardToolbar.querySelector(".number-pad").addEventListener("click", (event) => {
+  const modes = ctx.els.boardToolbar.querySelector(".sudoku-entry-modes");
+  els.modeButtons = modes.querySelectorAll("button");
+  modes.addEventListener("click", event => {
+    const button = event.target.closest("[data-sudoku-mode]");
+    if (button) setMode(button.dataset.sudokuMode);
+  });
+  els.numberPad = ctx.els.boardToolbar.querySelector(".number-pad");
+  els.digitKeys = els.numberPad.querySelectorAll("[data-number]:not([data-number='0'])");
+  els.eraseButton = els.numberPad.querySelector(".erase-key");
+  els.numberPad.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-number]");
     if (!button) return;
     enterValue(Number(button.dataset.number));
@@ -424,6 +505,12 @@ function mountBoard() {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
       event.preventDefault();
       undo();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+    if (event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      if (!event.repeat) setMode(state.mode === "fill" ? "notes" : "fill");
       return;
     }
     if (/^[1-9]$/.test(event.key)) {
@@ -457,8 +544,9 @@ export default {
   howToTitle: "每行每列，不重复",
   howTo: `
     <p>把 1–9 填进所有空格，让<strong>每一行、每一列、每个 3 × 3 粗线宫</strong>里的数字都不重复。</p>
-    <p>点击一个空格，再用下方数字键盘（或电脑键盘）输入数字；按 ⌫ 或 Delete 可以擦掉自己填的数字，灰色题目数字不能修改。</p>
-    <p>作答过程中不会提示对错。填完整张棋盘后点击“提交答案”一次检查。</p>
+    <p>选中空格后，用棋盘下方或电脑键盘上的数字键填数。点「笔记」或按 N，可以在同一格记下多个候选数字。再点一次同一数字即可取消，⌫ 可清除本格笔记。</p>
+    <p>切回「填数」并填入数字后，本格笔记会清空，同行、同列、同宫的相同候选也会划掉。「撤回」可以一起恢复这些笔记。</p>
+    <p>重复的正式数字会标红。填满棋盘后，点「提交答案」检查整局。</p>
   `,
   sizes: [{ value: 9, label: "9 × 9" }],
   difficulties: [
@@ -482,15 +570,18 @@ export default {
     if (description) description.textContent = difficultyConfig[state.difficulty].description;
   },
 
+  prepare,
   newGame,
 
-  mount(context) {
+  mount(context, prepared, options) {
     ctx = context;
     state.active = true;
+    state.difficulty = prepared?.difficulty ?? options?.difficulty ?? state.difficulty;
     mountControlPanel();
     mountToolbar();
     mountBoard();
-    newGame();
+    if (prepared) applyPuzzle(prepared);
+    else return newGame(options);
   },
 
   unmount() {

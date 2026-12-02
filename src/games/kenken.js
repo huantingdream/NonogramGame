@@ -120,7 +120,7 @@ export default {
     ctx = context;
     controller = new AbortController();
     const options = { signal: controller.signal };
-    ctx.els.controlPanel.innerHTML = `<div class="eyebrow"><span></span> MATH PUZZLE</div><h1>数字入笼，<br><em>行列井然有序。</em></h1><div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${PRESETS.map((v) => `<button type="button" role="radio" aria-checked="${n === v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div><div class="tile-score"><span>已填格数</span><strong id="kenkenFilled" aria-live="polite">—</strong></div><button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>每行每列，1 到 N 不重复。</strong><br>笼内数字要满足左上角算式。</p></div>`;
+    ctx.els.controlPanel.innerHTML = `<div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${PRESETS.map((v) => `<button type="button" role="radio" aria-checked="${n === v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div><div class="tile-score"><span>已填格数</span><strong id="kenkenFilled" aria-live="polite">—</strong></div><button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>每行每列，1 到 N 不重复。</strong><br>笼内数字要满足左上角算式。</p></div>`;
     ctx.els.gameRoot.innerHTML = '<div class="kenken-grid" role="group" aria-label="聪明格棋盘"></div>';
     ctx.els.desktopTip.textContent = '点击格子选中 · 数字键 1-9 填入 · ⌫ 清除 · 填满且全部满足即通关';
     ctx.els.controlPanel.addEventListener('click', (e) => {

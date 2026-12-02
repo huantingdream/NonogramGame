@@ -2,7 +2,7 @@
 // 物理与水果表是纯逻辑（不依赖 DOM），渲染与输入集中在模块底部。
 
 import { randomSeed, makeSeededRandom } from '../core/utils.js';
-import { pop, enterBoard } from '../core/motion.js';
+import { pop, enterBoard, motionEnabled } from '../core/motion.js';
 
 // ---------------------------------------------------------------------------
 // 纯逻辑：水果表与圆形物理
@@ -175,9 +175,25 @@ const OVER_AFTER = 3;       // 越过警戒线后的宽限秒数；期间水果�
 
 let ctx, controller, raf = 0;
 let canvas, g, state, seed, random;
+let scoreText, previewCanvas, previewName, limitLabel, firstDropHint;
 let currentLevel, nextLevel, aimX, lastDropAt, lastFrameAt;
 let started, over, overTime, warning, watermelonToastShown;
 let effects = [];
+let fruitAtlas;
+const SPRITE_SIZE = 32;
+
+function drawSprite(target, level, x, y, size) {
+  target.imageSmoothingEnabled = false;
+  if (fruitAtlas?.naturalWidth) {
+    target.drawImage(fruitAtlas, level * SPRITE_SIZE, 0, SPRITE_SIZE, SPRITE_SIZE, x, y, size, size);
+    return;
+  }
+  // Keep the fruit visible during the first image request.
+  target.fillStyle = FRUITS[level].color;
+  const inset = size / 8;
+  target.fillRect(x + inset, y, size - inset * 2, size);
+  target.fillRect(x, y + inset * 2, size, size - inset * 4);
+}
 
 function clampAim(x) {
   const r = FRUITS[currentLevel].r;
@@ -185,17 +201,20 @@ function clampAim(x) {
 }
 
 function syncHud() {
-  ctx.els.controlPanel.querySelector('#wmScore').textContent = state.score;
-  ctx.els.controlPanel.querySelector('#wmNext').textContent = FRUITS[nextLevel].emoji;
+  scoreText.textContent = state.score;
+  const preview = previewCanvas.getContext('2d');
+  preview.clearRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  drawSprite(preview, nextLevel, 0, 0, SPRITE_SIZE);
+  previewName.textContent = FRUITS[nextLevel].name;
 }
 
 function onEmit(event) {
-  effects.push({ ...event, at: state.t });
-  pop(ctx.els.controlPanel.querySelector('#wmScore'));
+  if (motionEnabled()) effects.push({ ...event, at: state.t });
+  pop(scoreText);
   if (event.type === 'clear') ctx.toast('两颗西瓜相撞湮灭，+' + CLEAR_BONUS + ' 分！');
   else if (event.level === FRUITS.length - 1 && !watermelonToastShown) {
     watermelonToastShown = true;
-    ctx.toast('🍉 合成大西瓜！');
+    ctx.toast('合成大西瓜！');
   }
 }
 
@@ -208,6 +227,7 @@ function drop() {
   nextLevel = Math.floor(random() * SPAWNABLE);
   if (!started) {
     started = true;
+    firstDropHint.hidden = true;
     ctx.timer.start();
     ctx.setStatus('active');
   }
@@ -229,24 +249,10 @@ function gameOver() {
 }
 
 function drawFruit(fruit, alpha = 1) {
-  const def = FRUITS[fruit.level];
-  const scale = Math.min(1, (state.t - fruit.born) / 0.14) * 0.45 + 0.55;
+  const scale = motionEnabled() ? Math.min(1, (state.t - fruit.born) / 0.14) * 0.45 + 0.55 : 1;
   const r = fruit.r * scale;
   g.globalAlpha = alpha;
-  const grad = g.createRadialGradient(
-    fruit.x - r * 0.35, fruit.y - r * 0.35, r * 0.15,
-    fruit.x, fruit.y, r
-  );
-  grad.addColorStop(0, def.light);
-  grad.addColorStop(1, def.color);
-  g.fillStyle = grad;
-  g.beginPath();
-  g.arc(fruit.x, fruit.y, r, 0, Math.PI * 2);
-  g.fill();
-  g.font = `${r * 1.05}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(def.emoji, fruit.x, fruit.y + r * 0.05);
+  drawSprite(g, fruit.level, fruit.x - r, fruit.y - r, r * 2);
   g.globalAlpha = 1;
 }
 
@@ -254,76 +260,55 @@ function render() {
   const dark = document.documentElement.dataset.theme === 'dark';
   g.clearRect(0, 0, WIDTH, HEIGHT);
 
-  // 墙体与地面
-  g.fillStyle = dark ? '#2c3554' : '#e0d0a6';
-  g.fillRect(0, 0, WALL, HEIGHT);
-  g.fillRect(WIDTH - WALL, 0, WALL, HEIGHT);
-  g.fillRect(0, HEIGHT - WALL, WIDTH, WALL);
-
-  // 警戒线（警告时闪烁，并显示剩余宽限时间）
-  const flashing = !over && warning;
-  g.save();
-  g.strokeStyle = flashing ? '#e5484d' : (dark ? 'rgba(229,72,77,.45)' : 'rgba(229,72,77,.5)');
-  g.globalAlpha = flashing ? 0.55 + 0.45 * Math.sin(state.t * 12) : 1;
-  g.lineWidth = 2;
-  g.setLineDash([8, 7]);
-  g.beginPath();
-  g.moveTo(WALL, DANGER_Y);
-  g.lineTo(WIDTH - WALL, DANGER_Y);
-  g.stroke();
-  g.restore();
+  const limitText = !over && warning ? `超线 · ${Math.max(1, Math.ceil(OVER_AFTER - overTime))} 秒` : '警戒线';
+  if (limitLabel.textContent !== limitText) limitLabel.textContent = limitText;
+  limitLabel.parentElement.classList.toggle('is-warning', !over && warning);
 
   // 待丢水果与瞄准线
   if (!over) {
     const def = FRUITS[currentLevel];
+    const x = clampAim(aimX);
     g.save();
-    g.strokeStyle = dark ? 'rgba(255,255,255,.25)' : 'rgba(42,50,84,.2)';
-    g.lineWidth = 2;
-    g.setLineDash([4, 6]);
+    g.strokeStyle = dark ? '#abbb8d' : '#788966';
+    g.globalAlpha = .72;
+    g.lineWidth = 1.5;
+    g.setLineDash([3, 7]);
     g.beginPath();
-    g.moveTo(aimX, SPAWN_Y + def.r);
-    g.lineTo(aimX, HEIGHT - WALL);
+    g.moveTo(x, SPAWN_Y + def.r);
+    g.lineTo(x, HEIGHT - WALL);
     g.stroke();
     g.restore();
-    drawFruit({ x: aimX, y: SPAWN_Y, r: def.r, level: currentLevel, born: state.t - 1 }, 0.65);
+    drawFruit({ x, y: SPAWN_Y, r: def.r, level: currentLevel, born: state.t - 1 });
   }
 
   for (const fruit of state.fruits) drawFruit(fruit);
 
-  // 警告倒计时画在水果之上，堆得再高也看得见剩余时间
-  if (flashing) {
-    const remain = Math.max(0, OVER_AFTER - overTime);
-    g.save();
-    g.globalAlpha = 0.7 + 0.3 * Math.sin(state.t * 12);
-    g.fillStyle = '#e5484d';
-    g.font = '800 20px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'bottom';
-    g.fillText(`⚠ ${remain.toFixed(1)}s`, WIDTH / 2, DANGER_Y - 8);
-    g.restore();
-  }
-
-  // 合成特效：扩散圆环 + 上浮加分
-  effects = effects.filter(effect => state.t - effect.at < 0.7);
+  // Small pixel glints fan out around the merged fruit.
+  effects = motionEnabled() ? effects.filter(effect => state.t - effect.at < 0.7) : [];
   for (const effect of effects) {
     const age = (state.t - effect.at) / 0.7;
     g.globalAlpha = 1 - age;
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(effect.x, effect.y, FRUITS[Math.min(effect.level, FRUITS.length - 1)].r * (0.6 + age * 0.9), 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = dark ? '#e8ecff' : '#2a3254';
-    g.font = '700 20px system-ui, sans-serif';
+    const spread = FRUITS[Math.min(effect.level, FRUITS.length - 1)].r * (0.7 + age * 0.85);
+    g.fillStyle = dark ? '#ffe9a0' : '#936d39';
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      const x = Math.round(effect.x + Math.cos(angle) * spread);
+      const y = Math.round(effect.y + Math.sin(angle) * spread);
+      g.fillRect(x - 3, y - 1, 6, 2);
+      g.fillRect(x - 1, y - 3, 2, 6);
+    }
+    g.fillStyle = dark ? '#ffeaba' : '#3e4e36';
+    g.font = '700 20px monospace';
     g.textAlign = 'center';
+    g.textBaseline = 'middle';
     g.fillText(`+${effect.gained}`, effect.x, effect.y - 24 - age * 26);
     g.globalAlpha = 1;
   }
 
   if (over) {
-    g.fillStyle = dark ? 'rgba(10,14,30,.55)' : 'rgba(255,252,240,.6)';
+    g.fillStyle = dark ? 'rgba(20,38,30,.8)' : 'rgba(249,244,224,.86)';
     g.fillRect(WALL, WALL, WIDTH - WALL * 2, HEIGHT - WALL * 2);
-    g.fillStyle = dark ? '#e8ecff' : '#2a3254';
+    g.fillStyle = dark ? '#f1eaca' : '#334d3c';
     g.font = '800 30px system-ui, sans-serif';
     g.textAlign = 'center';
     g.fillText('本局结束', WIDTH / 2, HEIGHT / 2 - 10);
@@ -362,6 +347,7 @@ function fitCanvas() {
   canvas.width = Math.round(cssWidth * dpr);
   canvas.height = Math.round(cssWidth * (HEIGHT / WIDTH) * dpr);
   g.setTransform(canvas.width / WIDTH, 0, 0, canvas.width / WIDTH, 0, 0);
+  render();
 }
 
 function toLogicalX(event) {
@@ -387,7 +373,13 @@ function newGame() {
   watermelonToastShown = false;
   ctx.timer.reset();
   ctx.setStatus('idle', '等待丢水果');
-  ctx.setTitle('丢水果 · 合成大西瓜');
+  ctx.setTitle('果园收成台');
+  firstDropHint.hidden = false;
+  const example = firstDropHint.querySelectorAll('.wm-fruit-icon');
+  example.forEach((icon, i) => {
+    const level = i === example.length - 1 ? currentLevel + 1 : currentLevel;
+    icon.style.backgroundPositionX = (100 * level / (FRUITS.length - 1)) + '%';
+  });
   ctx.setPuzzleNumber(seed % 10000);
   syncHud();
   enterBoard(ctx.els.gameRoot);
@@ -410,31 +402,57 @@ export default {
     const options = { signal: controller.signal };
 
     ctx.els.controlPanel.innerHTML = `
-      <div class="eyebrow"><span></span> PHYSICS MERGE</div>
-      <h1>丢下水果，<br><em>合成大西瓜。</em></h1>
-      <div class="tile-score"><span>本局得分</span><strong id="wmScore" aria-live="polite">0</strong></div>
-      <div class="wm-next"><span>下一个</span><strong id="wmNext" aria-live="polite">🍒</strong></div>
-      <button class="primary-button" id="wmNew">↻ 开始新一局</button>
-      <div class="mini-guide"><span class="guide-icon">✦</span><p><strong>同级水果，相碰合成。</strong><br>别让水果堆越过虚线。</p></div>`;
+      <button class="primary-button" id="wmNew" type="button">重新开局</button>
+      <section class="wm-almanac" aria-labelledby="wmChainTitle">
+        <h3 id="wmChainTitle">水果合成顺序</h3>
+        <p>两颗相同的水果，合成下一级。</p>
+        <ol class="wm-chain">${FRUITS.map((fruit, index) =>
+          `<li><span class="wm-fruit-icon" aria-hidden="true" style="background-position-x:${100 * index / (FRUITS.length - 1)}%"></span>${fruit.name}</li>`
+        ).join('')}</ol>
+      </section>`;
     ctx.els.gameRoot.innerHTML = `
-      <div class="watermelon-stage"><canvas id="wmCanvas" aria-label="合成大西瓜棋盘"></canvas></div>`;
+      <div class="wm-crate">
+        <div class="wm-ledger">
+          <div class="wm-points"><span>本局得分</span><strong id="wmScore" aria-live="polite">0</strong></div>
+          <div class="wm-coming"><span>下一颗</span><strong id="wmNext" aria-live="polite"><canvas width="32" height="32" aria-hidden="true"></canvas><span></span></strong></div>
+        </div>
+        <div class="watermelon-stage">
+          <canvas id="wmCanvas" tabindex="0" aria-label="水果筐，左右方向键瞄准，空格投放"></canvas>
+          <div class="wm-first-drop">
+            <div class="wm-example" aria-hidden="true"><i class="wm-fruit-icon"></i><b>+</b><i class="wm-fruit-icon"></i><b>→</b><i class="wm-fruit-icon"></i></div>
+            轻点果筐或按空格投放
+          </div>
+          <div class="wm-limit" style="top:${100 * DANGER_Y / HEIGHT}%"><span role="status">警戒线</span></div>
+        </div>
+      </div>`;
     ctx.els.boardToolbar.innerHTML = '';
-    ctx.els.desktopTip.textContent = '移动瞄准 · 点击 / 空格丢下 · 越过虚线 3 秒内未回落即结束';
+    ctx.els.desktopTip.textContent = '轻点落位投放 · 键盘 ← → 瞄准，空格投放 · 超线 3 秒结束';
 
     canvas = ctx.els.gameRoot.querySelector('#wmCanvas');
+    scoreText = ctx.els.gameRoot.querySelector('#wmScore');
+    previewCanvas = ctx.els.gameRoot.querySelector('#wmNext canvas');
+    previewName = ctx.els.gameRoot.querySelector('#wmNext span');
+    limitLabel = ctx.els.gameRoot.querySelector('.wm-limit span');
+    firstDropHint = ctx.els.gameRoot.querySelector('.wm-first-drop');
     g = canvas.getContext('2d');
+    if (!fruitAtlas || (fruitAtlas.complete && !fruitAtlas.naturalWidth)) {
+      fruitAtlas = new Image();
+      fruitAtlas.onload = () => { if (ctx) { syncHud(); render(); } };
+      fruitAtlas.src = '/assets/orchard-harvest.webp';
+    }
 
     ctx.els.controlPanel.querySelector('#wmNew').addEventListener('click', newGame, options);
     canvas.addEventListener('pointermove', event => { aimX = clampAim(toLogicalX(event)); }, options);
     canvas.addEventListener('pointerdown', event => {
       event.preventDefault();
+      canvas.focus({ preventScroll: true });
       aimX = clampAim(toLogicalX(event));
       drop();
     }, options);
     canvas.addEventListener('contextmenu', event => event.preventDefault(), options);
     document.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey ||
-          event.target.closest('input, select, textarea') ||
+          event.target.isContentEditable || event.target.closest?.('input, select, textarea, button, a, summary') ||
           document.querySelector('dialog[open]')) return;
       if (event.key === 'ArrowLeft' || event.key === 'a') { event.preventDefault(); aimX = clampAim(aimX - 16); }
       else if (event.key === 'ArrowRight' || event.key === 'd') { event.preventDefault(); aimX = clampAim(aimX + 16); }

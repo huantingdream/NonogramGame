@@ -1,0 +1,47 @@
+.jh-battle-result.modal {
+  --result-color: var(--jh-accent);
+  --result-tint: var(--jh-active);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(368px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: clamp(17px, 3vw, 25px);
+  border: 1px solid var(--jh-line);
+  border-top: 3px solid var(--result-color);
+  border-radius: 12px;
+  background: var(--jh-panel);
+  color: var(--jh-ink);
+  box-shadow: 0 16px 54px #14251c40;
+}
+.jh-battle-result::before { content: none; }
+.jh-battle-result::backdrop { background: rgb(23 32 25 / 43%); backdrop-filter: blur(2px); }
+.jh-battle-result[data-battle-result="defeat"] { --result-color: var(--jh-wax); --result-tint: var(--jh-wax-soft); }
+.jh-battle-result[data-battle-result="retreat"] { --result-color: var(--jh-gold); --result-tint: var(--jh-soft); }
+.jh-battle-heading { display: flex; align-items: center; gap: 12px; }
+.jh-battle-mark {
+  flex: 0 0 auto; display: grid; place-items: center; width: 52px; height: 52px;
+  border: 1px solid var(--jh-line); border-radius: 8px; background: var(--result-tint);
+}
+.jh-battle-heading h2 { margin: 0; color: var(--jh-ink); font: 800 1.53rem/1.25 var(--jh-serif); letter-spacing: .04em; }
+.jh-battle-heading p { margin: 4px 0 0; color: var(--jh-muted); font-size: .875rem; line-height: 1.5; }
+.jh-battle-result #jh-battle-summary { margin: 16px 0 11px; color: var(--jh-ink); font-size: 1rem; line-height: 1.65; }
+.jh-battle-health {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
+  margin: 0 0 16px; padding: 11px 12px; border-radius: 6px; background: var(--jh-soft);
+}
+.jh-battle-health > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px; }
+.jh-battle-health dt { font-size: .8125rem; color: var(--jh-muted); }
+.jh-battle-health dd { margin: 0; font: 700 .9375rem var(--mono); color: var(--jh-ink); }
+.jh-battle-health dd small { font-size: .8125rem; font-weight: 500; color: var(--jh-muted); }
+.jh-battle-health progress {
+  display: block; appearance: none; width: 100%; height: 4px; border: 0; border-radius: 3px;
+  overflow: hidden; color: var(--jh-accent); background: var(--jh-line);
+}
+.jh-battle-health > div:last-child progress { color: var(--jh-wax); }
+.jh-battle-health progress::-webkit-progress-bar { background: var(--jh-line); }
+.jh-battle-health progress::-webkit-progress-value { background: currentColor; }
+.jh-battle-health progress::-moz-progress-bar { background: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .jh-battle-result.modal[open] { animation: dialog-arrive 180ms ease-out; }
+}

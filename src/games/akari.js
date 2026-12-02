@@ -10,6 +10,12 @@ export { generateAkari, checkAkari, analyzeAkari };
 
 const PRESETS = [7, 10];
 const sizeCode = (n) => 600 + n;
+const lantern = `<svg class="akari-bulb" viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+  <path fill="#4f4332" d="M6 0h4v1h1v3h2v2h1v1h-1v6h-1v2h-2v1H6v-1H4v-2H3V7H2V6h1V4h2V1h1z"/>
+  <path fill="#d39144" d="M6 2h1v2H6zM7 1h2v1H7zM9 2h1v2H9zM4 5h8v1H4zM5 13h6v1H5z"/>
+  <path fill="#ffcd62" d="M5 7h6v5H5z"/><path fill="#fff5b2" d="M6 7h3v2H8v2H6z"/>
+  <path fill="#885230" d="M7 7h1v5H7zM4 11h1v2H4zM11 11h1v2h-1z"/>
+</svg>`;
 
 let ctx, controller, n = PRESETS[0], puzzle, lights, marks, seed, won, markMode;
 
@@ -30,7 +36,7 @@ function render(popCell = -1) {
     if (lights.has(i)) classes.push('light');
     if (conflicts.has(i)) classes.push('conflict');
     if (marks.has(i)) classes.push('marked');
-    const content = lights.has(i) ? '<svg class="akari-bulb" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 15a6 6 0 1 1 8 0l-1 3H9z"/><path d="M9 21h6M12 1v2M2 10h2M20 10h2M4 3l2 2M18 5l2-2"/></svg>' : marks.has(i) ? '·' : '';
+    const content = lights.has(i) ? lantern : marks.has(i) ? '·' : '';
     const label = lights.has(i) ? '有灯' : marks.has(i) ? '已标记' : lit.has(i) ? '已被照亮' : '未被照亮';
     return `<button type="button" class="${classes.join(' ')}" data-cell="${i}" aria-label="${pos}，${label}" aria-pressed="${lights.has(i)}">${content}</button>`;
   }).join(''), { origin: popCell, columns: n, spread: 'lit' });
@@ -107,7 +113,7 @@ export default {
     controller = new AbortController();
     const options = { signal: controller.signal };
     markMode = false;
-    ctx.els.controlPanel.innerHTML = `<div class="eyebrow"><span></span> LIGHT PUZZLE</div><h1>以一灯之明，<br><em>照亮整张棋盘。</em></h1><div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${PRESETS.map((v) => `<button type="button" role="radio" aria-checked="${n === v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div><div class="tile-score"><span>未照亮格数</span><strong id="akariRemaining" aria-live="polite">—</strong></div><button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>灯不照灯，格格皆明。</strong><br>数字黑格周围的灯数必须恰好。</p></div>`;
+    ctx.els.controlPanel.innerHTML = `<div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${PRESETS.map((v) => `<button type="button" role="radio" aria-checked="${n === v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div><div class="tile-score"><span>未照亮格数</span><strong id="akariRemaining" aria-live="polite">—</strong></div><button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>灯不照灯，格格皆明。</strong><br>数字黑格周围的灯数必须恰好。</p></div>`;
     ctx.els.gameRoot.innerHTML = '<div class="akari-grid" role="group" aria-label="点灯棋盘"></div>';
     ctx.els.boardToolbar.innerHTML = '<div class="tool-switch" aria-label="操作方式"><button type="button" data-mode="light" aria-pressed="true">💡 放灯</button><button type="button" data-mode="mark" aria-pressed="false">· 标记</button></div><div class="board-actions"><button type="button" class="secondary-button" data-action="new">↻ 重新生成</button></div>';
     ctx.els.desktopTip.textContent = '点击白格放灯 · 右键 / 标记模式打 · 备忘 · 全部照亮即通关';

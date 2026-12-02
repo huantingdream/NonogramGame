@@ -1,0 +1,59 @@
+.jh-adventure-play { min-width: 0; }
+
+@media (min-width: 1152px) {
+  .jh-has-character .jh-shell,
+  .jh-has-character .jh-header .topbar {
+    width: min(1752px, calc(100% - clamp(32px, 3vw, 64px)));
+  }
+
+  .jh-adventure-workspace {
+    display: grid;
+    grid-template-columns: clamp(205px, 16.4vw, 264px) minmax(0, 1fr) clamp(230px, 18.2vw, 310px);
+    align-items: start;
+    gap: clamp(10px, .95vw, 18px);
+  }
+
+  .jh-adventure-play { container: adventure / inline-size; }
+  .jh-travel-summary, .jh-bag-view .jh-slots { display: none; }
+  .jh-chronicle { max-height: max(12rem, calc(100dvh - max(168px, 9.25rem))); }
+}
+
+@media (min-width: 1152px) and (min-height: 640px) {
+  .jh-journey {
+    grid-template-columns: minmax(0, .77fr) minmax(0, 1.23fr);
+    grid-template-areas: "scene scene" "story actions";
+    align-items: start;
+  }
+  .jh-journey .jh-scene-column { display: contents; }
+  .jh-journey .jh-stage { grid-area: scene; border-bottom: 1px solid var(--jh-line); }
+  .jh-journey .jh-stage > img { height: clamp(145px, 24dvh, 270px); }
+  .jh-journey .jh-story-copy { grid-area: story; }
+  .jh-journey .jh-action-column { grid-area: actions; align-self: stretch; }
+}
+
+/* Size the game cards for the space between the two sidebars. */
+@container adventure (max-width: 940px) {
+  .jh-inn { --scene-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
+
+  .jh-inn,
+  .jh-inn .jh-stack,
+  .jh-bag-view,
+  .jh-journal-view { gap: 10px; }
+
+  .jh-action-column, .jh-dispatch,
+  .jh-bag-view .jh-panel, .jh-journal-view .jh-panel { padding: 14px; }
+  .jh-action-column .jh-choice-heading { gap: 6px; }
+  .jh-action-column .jh-choices button { gap: 6px; padding: 8px; }
+  .jh-choices .jh-choice-arrow { display: none; }
+  .jh-story-copy, .jh-inn .jh-caption { padding: 14px 15px; }
+
+  .jh-dispatch .jh-route-heading { flex-wrap: wrap; }
+  .jh-bag-view.jh-layout { grid-template-columns: minmax(0, 1.22fr) minmax(0, .9fr); }
+  .jh-bag-view .jh-inventory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jh-bag-view .jh-inventory .jh-item { gap: 4px; padding-inline: 5px; }
+  .jh-journal-view.jh-layout { grid-template-columns: minmax(170px, .53fr) minmax(0, 1.47fr); }
+}
+
+@container adventure (max-width: 39rem) {
+  .jh-inn .jh-stage > img { height: clamp(105px, 20dvh, 170px); }
+}

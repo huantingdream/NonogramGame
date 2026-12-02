@@ -34,8 +34,8 @@ export function registerPersonalStats(app, {pool, requireUser, parse, fail}) {
       const [recent] = await connection.execute(`SELECT ${selectPlay} FROM personal_plays
         WHERE user_id=? ORDER BY played_at DESC,id DESC LIMIT 20`, [user.id]);
       const [best] = await connection.execute(`SELECT * FROM (
-        SELECT ${selectPlay},COUNT(*) OVER (PARTITION BY game) AS completions,
-          ROW_NUMBER() OVER (PARTITION BY game ORDER BY
+        SELECT ${selectPlay},COUNT(*) OVER record_group AS completions,
+          ROW_NUMBER() OVER (record_group ORDER BY
             CASE WHEN game='reaction' THEN average_ms END ASC,
             CASE WHEN game='aim' THEN hits END DESC,
             CASE WHEN game='aim' THEN shots END ASC,
@@ -43,6 +43,7 @@ export function registerPersonalStats(app, {pool, requireUser, parse, fail}) {
             CASE WHEN game NOT IN ('reaction','aim') THEN elapsed_seconds END ASC,
             played_at ASC,id ASC) AS position
         FROM personal_plays WHERE user_id=? AND (game_over=FALSE OR game IN ('2048','watermelon','tetris'))
+        WINDOW record_group AS (PARTITION BY game, CASE WHEN game='sokoban' THEN size END)
       ) ranked WHERE position=1`, [user.id]);
       await connection.commit();
       return {accountId: user.id, summary: Object.fromEntries(Object.entries(summary).map(([k,v]) => [k,Number(v)])),

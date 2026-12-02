@@ -1,5 +1,7 @@
 import Fastify from 'fastify';
 import { registerPersonalStats } from './personal-stats.js';
+import { registerJianghu } from './jianghu.js';
+import { registerMarket } from './market.js';
 import { registerDuel } from './duel.js';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
@@ -23,7 +25,9 @@ export async function buildApp({ pool, origin = 'http://localhost:7100', secure 
     imgSrc: ["'self'", 'data:', 'blob:'], connectSrc: ["'self'"], fontSrc: ["'self'"],
     objectSrc: ["'none'"], frameAncestors: ["'none'"], upgradeInsecureRequests: secure ? [] : null
   } }, strictTransportSecurity: secure ? { maxAge: 31536000 } : false });
-  if (limits) await app.register(rateLimit, { max: 120, timeWindow: '1 minute', errorResponseBuilder: () => ({ statusCode: 429, code: 'auth/too-many-requests', message: '尝试次数过多，请稍后再试。' }) });
+  if (limits) await app.register(rateLimit, { max: 120, timeWindow: '1 minute',
+    allowList: request => !request.url.startsWith('/api/'),
+    errorResponseBuilder: () => ({ statusCode: 429, code: 'auth/too-many-requests', message: '尝试次数过多，请稍后再试。' }) });
   const cookieOptions = { path: '/', httpOnly: true, secure, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 };
   const cookieName = secure ? '__Host-gejian_session' : 'gejian_session';
   const dummyHash = await hashPassword(randomBytes(32).toString('hex'));
@@ -65,6 +69,8 @@ export async function buildApp({ pool, origin = 'http://localhost:7100', secure 
   }
   const authLimits = limits ? { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } } : {};
   registerPersonalStats(app, {pool, requireUser, parse, fail});
+  registerJianghu(app, {pool, requireUser, fail});
+  registerMarket(app, {pool, requireUser, fail});
   registerDuel(app, {pool, requireUser, fail});
   app.get('/api/health', async () => { await pool.query('SELECT 1'); return { status: 'ok' }; });
   app.get('/api/auth/me', async request => { const user = await sessionUser(request); return { user: user ? publicUser(user) : null }; });
@@ -112,7 +118,7 @@ export async function buildApp({ pool, origin = 'http://localhost:7100', secure 
     const filter = parse(filterSchema, { ...request.query, size: Number(request.query.size) });
     // SQL identifiers come only from the static scoreOrder/columns maps; user input is parameterized.
     const order = scoreOrder(filter.game).map(([key,direction]) => `${columns[key]} ${direction}`).join(',');
-    const [rows] = await pool.execute(`SELECT id,user_id AS uid,nickname,game,elapsed_seconds AS elapsedSeconds,puzzle_id AS puzzleId,average_ms AS averageMs,hits,shots,points FROM scores WHERE game=? AND size=? AND difficulty=? ORDER BY ${order},id ASC LIMIT 20`, [filter.game,filter.size,filter.difficulty]);
+    const [rows] = await pool.execute(`SELECT id,user_id AS uid,nickname,game,size,elapsed_seconds AS elapsedSeconds,puzzle_id AS puzzleId,average_ms AS averageMs,hits,shots,points FROM scores WHERE game=? AND size=? AND difficulty=? ORDER BY ${order},id ASC LIMIT 20`, [filter.game,filter.size,filter.difficulty]);
     return { scores: rows };
   });
   if (serveStatic) {
@@ -122,6 +128,11 @@ export async function buildApp({ pool, origin = 'http://localhost:7100', secure 
       if (/\/assets\/[^/]+-[a-zA-Z0-9_-]{8,}\.(js|css)$/.test(path)) response.header('Cache-Control', 'public, max-age=31536000, immutable');
       else if (path.endsWith('.html')) response.header('Cache-Control', 'no-cache');
     } });
+    app.get('/jianghu', (_request, reply) => reply.redirect('/jianghu/'));
+    app.get('/market', (_request, reply) => reply.redirect('/market/'));
+    const marketPage = (_request, reply) => reply.sendFile('market/index.html');
+    app.get('/market/:code', marketPage);
+    app.get('/market/:code/', marketPage);
     app.get('/duel', (_request, reply) => reply.redirect('/duel/'));
     const duelPage = (_request, reply) => reply.sendFile('duel/index.html');
     app.get('/duel/:code', duelPage);

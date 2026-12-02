@@ -29,12 +29,12 @@ export function createTimer(onTick) {
       startedAt = null;
       onTick(elapsed);
     },
-    reset() {
+    reset(seconds = 0) {
       window.clearInterval(intervalId);
       intervalId = null;
       startedAt = null;
-      elapsed = 0;
-      onTick(0);
+      elapsed = seconds;
+      onTick(elapsed);
     },
     elapsed: currentElapsed,
     get running() {

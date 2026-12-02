@@ -69,6 +69,7 @@ export function initSound() {
       icon.classList.toggle("icon-sound-off", !enabled);
     }
     button.setAttribute("aria-label", enabled ? "关闭音效" : "开启音效");
+    button.title = button.getAttribute("aria-label");
     button.setAttribute("aria-pressed", String(enabled));
   }
 

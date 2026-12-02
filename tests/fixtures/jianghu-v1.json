@@ -1,0 +1,122 @@
+{
+  "active": {
+    "version": 1,
+    "sectId": "sword",
+    "xp": 26,
+    "coins": 9,
+    "equipment": {
+      "weapon": "reed-sword",
+      "armor": null,
+      "charm": null
+    },
+    "inventory": [
+      "reed-sword",
+      "boat-vest",
+      "swallow-coat"
+    ],
+    "clues": [
+      "charred-seal",
+      "weight-slip"
+    ],
+    "encounters": [
+      "paper-lantern",
+      "reed-flute"
+    ],
+    "sectStories": [],
+    "trip": {
+      "id": "legacy-trip-2",
+      "routeId": "reed-channel",
+      "startedAt": 1740005000000,
+      "endsAt": 1740006200000,
+      "seed": 120,
+      "equipment": {
+        "weapon": "reed-sword",
+        "armor": null,
+        "charm": null
+      }
+    },
+    "lastReport": {
+      "tripId": "legacy-trip-1",
+      "routeId": "ferry-market",
+      "endedAt": 1740002800000,
+      "won": true,
+      "headline": "两张秤单",
+      "summary": "同一车银箱过了两次秤。出库时重，临岸时轻；替下来的货早在船开之前就转上了陆路。",
+      "lines": [
+        "在渡口茶市途中，守船孩子教你吹芦叶。第二声刚响，三只认错主人的水鸭便从篷下游了出来。",
+        "你以「拂柳穿帘」击中看秤的伙计，造成 14 点伤害。",
+        "看秤的伙计还招，你损失 7 气血。",
+        "你以「拂柳穿帘」击中看秤的伙计，造成 15 点伤害。",
+        "第 2 回合，看秤的伙计收势让道。你稳住气息继续前行。",
+        "同一车银箱过了两次秤。出库时重，临岸时轻；替下来的货早在船开之前就转上了陆路。",
+        "「燕尾行衣」已放进行囊。"
+      ],
+      "clueId": "weight-slip",
+      "encounterId": "reed-flute",
+      "sectStoryId": null,
+      "itemId": "swallow-coat",
+      "duplicate": false,
+      "coins": 4,
+      "xp": 13,
+      "next": "去芦花水汊：沿芦花水汊追查接货的车。"
+    },
+    "unread": false
+  },
+  "returned": {
+    "version": 1,
+    "sectId": "sword",
+    "xp": 44,
+    "coins": 18,
+    "equipment": {
+      "weapon": "reed-sword",
+      "armor": null,
+      "charm": null
+    },
+    "inventory": [
+      "reed-sword",
+      "boat-vest",
+      "swallow-coat",
+      "tea-tag"
+    ],
+    "clues": [
+      "charred-seal",
+      "weight-slip",
+      "axle-mark"
+    ],
+    "encounters": [
+      "paper-lantern",
+      "reed-flute",
+      "loose-rope"
+    ],
+    "sectStories": [],
+    "trip": null,
+    "lastReport": {
+      "tripId": "legacy-trip-2",
+      "routeId": "reed-channel",
+      "endedAt": 1740006200000,
+      "won": true,
+      "headline": "芦泥里的车辙",
+      "summary": "半截破辐条嵌在芦泥里。车轮缺了一齿，一深一浅的印子越过河滩，直奔青竹岭。",
+      "lines": [
+        "在芦花水汊途中，木船挣开草绳。你踩着跳板赶上去，用双套结把它重新系回桩头。",
+        "你以「拂柳穿帘」击中押船打手，造成 12 点伤害。",
+        "押船打手还招，你损失 9 气血。",
+        "你以「拂柳穿帘」击中押船打手，造成 12 点伤害。",
+        "押船打手还招，你损失 11 气血。",
+        "你以「燕子回身」击中押船打手，造成 16 点伤害。",
+        "第 3 回合，押船打手收势让道。你稳住气息继续前行。",
+        "半截破辐条嵌在芦泥里。车轮缺了一齿，一深一浅的印子越过河滩，直奔青竹岭。",
+        "「竹片茶签」已放进行囊。"
+      ],
+      "clueId": "axle-mark",
+      "encounterId": "loose-rope",
+      "sectStoryId": null,
+      "itemId": "tea-tag",
+      "duplicate": false,
+      "coins": 9,
+      "xp": 18,
+      "next": "去竹岭茶棚：找茶棚掌柜打听镖队的座次。"
+    },
+    "unread": true
+  }
+}

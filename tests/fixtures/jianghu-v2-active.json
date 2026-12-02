@@ -1,0 +1,126 @@
+{
+  "active": {
+    "version": 2,
+    "sectId": "sword",
+    "xp": 48,
+    "coins": 0,
+    "equipment": {
+      "weapon": "reed-sword",
+      "armor": null,
+      "charm": null
+    },
+    "inventory": [
+      "reed-sword"
+    ],
+    "clues": [
+      "charred-seal",
+      "weight-slip"
+    ],
+    "encounters": [],
+    "sectStories": [],
+    "decisions": [],
+    "flags": [],
+    "endingId": null,
+    "endings": [],
+    "trip": {
+      "id": "pre-upgrade-mid-fight",
+      "routeId": "reed-channel",
+      "encounterId": "loose-rope",
+      "startedAt": 1700000000000,
+      "seed": 0,
+      "equipment": {
+        "weapon": "reed-sword",
+        "armor": null,
+        "charm": null
+      },
+      "actions": [
+        "rescue-boy",
+        "guard"
+      ]
+    },
+    "lastReport": null,
+    "unread": false
+  },
+  "combat": {
+    "enemyName": "押船打手",
+    "intent": "试探快招",
+    "intentId": "quick",
+    "round": 2,
+    "hp": 45,
+    "maxHp": 50,
+    "enemyHp": 35,
+    "enemyMaxHp": 41,
+    "focus": 3,
+    "maxFocus": 3,
+    "lastExchange": {
+      "moveName": "架招听劲",
+      "harm": 6,
+      "taken": 5
+    }
+  },
+  "moves": [
+    "skill",
+    "strike",
+    "make-cast"
+  ],
+  "report": {
+    "tripId": "pre-upgrade-mid-fight",
+    "routeId": "reed-channel",
+    "endedAt": 1700000000000,
+    "won": true,
+    "headline": "芦泥里的车辙",
+    "summary": "你按着轮印走出九步，第十步总比前一脚深。一支缺掉辐条的轮子，把整辆车卖给了泥路。",
+    "lines": [
+      "小满被冷风一吹才哭起来。他把船号写在你掌心，说下次见面，要亲自带你坐一次稳当船。",
+      "第 1 回合，你使「架招听劲」，削去 6 气血。押船打手回敬一招，你损失 5 气血。",
+      "第 2 回合，你使「燕子回身」，削去 30 气血。押船打手回敬一招，你损失 9 气血。",
+      "第 3 回合，你使「拂柳穿帘」，削去 7 气血。你稳住脚步，未伤气血。",
+      "押船打手收势，让出了去路。",
+      "你按着轮印走出九步，第十步总比前一脚深。一支缺掉辐条的轮子，把整辆车卖给了泥路。",
+      "「铜扣护腕」已放进行囊。"
+    ],
+    "captions": [
+      [
+        "choice",
+        "先把篷下的孩子抱上岸"
+      ],
+      [
+        "combat",
+        "第 1 回合 · 架招听劲"
+      ],
+      [
+        "combat",
+        "第 2 回合 · 燕子回身"
+      ],
+      [
+        "combat",
+        "第 3 回合 · 拂柳穿帘"
+      ],
+      [
+        "combat",
+        "交手得胜"
+      ],
+      [
+        "clue",
+        "芦泥里的车辙 · 趁潮水未到拓下轮印"
+      ],
+      [
+        "reward",
+        "铜扣护腕"
+      ]
+    ],
+    "opening": [
+      "脱缆的小船",
+      "一只空船顺流打横，湿篷布里露出一颗鞋尖。岸边争着捞船的人都以为里面装的是货。"
+    ],
+    "clueId": "axle-mark",
+    "encounterId": "loose-rope",
+    "sectStoryId": null,
+    "itemId": "copper-grip",
+    "duplicate": false,
+    "coins": 9,
+    "spent": 0,
+    "xp": 24,
+    "next": "去竹岭茶棚，找茶棚掌柜打听镖队的座次。"
+  }
+}

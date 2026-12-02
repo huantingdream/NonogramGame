@@ -1,0 +1,268 @@
+/* Common beveled rim. Keep the original grid dimensions and pointer coordinates. */
+:is(.puzzle-grid, .sudoku-grid, .mine-grid, .tiles-grid) {
+  --classic-sheet: color-mix(in srgb, var(--forest-paper) 67%, var(--forest-raised));
+  --classic-clue: color-mix(in srgb, var(--forest-grass) 66%, var(--forest-paper));
+  --classic-key-light: color-mix(in srgb, var(--forest-raised) 82%, white);
+  --classic-stamp: #315d43;
+  --classic-mark: #775a34;
+  border: 2px solid var(--forest-rim);
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px var(--forest-grass), 0 3px 0 1px var(--forest-shadow);
+}
+[data-theme="dark"] :is(.puzzle-grid, .sudoku-grid, .mine-grid, .tiles-grid) {
+  --classic-key-light: color-mix(in srgb, var(--forest-raised) 87%, white);
+  --classic-stamp: #afd08c;
+  --classic-mark: #d4ba88;
+}
+.puzzle-grid .corner::before, .mine-cell:is(.mine, .flagged)::after, .mine-counter span::after,
+.tiles-grid .tile:not(.tile-0)::before {
+  content: "";
+  background-image: url('/assets/forest-classics.webp');
+  background-repeat: no-repeat;
+  background-size: 800% 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* Nonogram is a relief print. The filled squares join into a single silhouette. */
+.puzzle-grid { background-color: var(--forest-rim); }
+.puzzle-grid :is(.corner, .row-clue, .col-clue) {
+  background-color: var(--classic-clue);
+  color: var(--forest-ink);
+  font-family: var(--mono);
+}
+.puzzle-grid .corner {
+  position: relative;
+  border-color: var(--forest-rim);
+  background-image: linear-gradient(135deg, transparent 48.5%, var(--forest-seam) 49%, transparent 50.5%);
+}
+.puzzle-grid .corner::before {
+  position: absolute;
+  left: 7%;
+  top: 7%;
+  width: min(45%, 32px);
+  aspect-ratio: 1;
+  background-position-x: 85.714286%;
+}
+.puzzle-grid .corner span {
+  position: relative;
+  color: var(--forest-ink);
+  background: var(--forest-raised);
+  border: 1px solid var(--forest-rim);
+  border-radius: 2px;
+  box-shadow: 0 1px 0 var(--forest-rim);
+}
+.puzzle-grid .row-clue { border-right-color: var(--forest-rim); border-bottom-color: var(--forest-seam); }
+.puzzle-grid .col-clue { border-bottom-color: var(--forest-rim); border-right-color: var(--forest-seam); }
+.puzzle-grid :is(.row-clue, .col-clue).solved { color: var(--forest-ink); background: var(--forest-grass); }
+.puzzle-grid :is(.row-clue, .col-clue).ch-active { color: var(--forest-raised); background: var(--classic-stamp); }
+/* Fifteen cells can produce eight one-digit runs in a clue. */
+.puzzle-grid:has(.cell[data-row="14"]) .col-clue { gap: 1px; padding-block: 2px; line-height: 1; }
+@media (max-width: 620px) {
+  .puzzle-grid:has(.cell[data-row="14"]) .row-clue { gap: 1px; padding-inline: 3px; }
+}
+.puzzle-grid .cell {
+  background-color: var(--classic-sheet);
+  border-color: var(--forest-seam);
+}
+.puzzle-grid .cell.group-col { border-right: 2px solid var(--forest-rim); }
+.puzzle-grid .cell.group-row { border-bottom: 2px solid var(--forest-rim); }
+.puzzle-grid .cell.ch-line:not(.filled) { background-color: var(--forest-raised); }
+.puzzle-grid .cell:not(.filled):hover { background: var(--classic-clue); }
+.puzzle-grid .cell.filled {
+  background-color: var(--classic-stamp);
+  box-shadow: inset 1px 1px color-mix(in srgb, var(--forest-grass) 45%, transparent);
+}
+.puzzle-grid .cell.crossed { color: var(--classic-mark); font-family: var(--mono); font-weight: 550; }
+
+/* Sudoku's fixed digits are stamped onto darker blanks; brass pins mark box corners. */
+.sudoku-grid {
+  overflow: hidden;
+  background: var(--forest-rim);
+}
+.sudoku-grid .sudoku-cell {
+  position: relative;
+  color: var(--classic-stamp);
+  background-color: var(--forest-raised);
+  border-color: var(--forest-seam);
+  font-family: var(--mono);
+}
+.sudoku-grid .sudoku-cell.given {
+  color: var(--forest-ink);
+  background-color: var(--forest-paper);
+  text-shadow: 0 1px var(--classic-key-light);
+}
+.sudoku-grid .sudoku-cell.box-right { border-right: 3px solid var(--forest-rim); }
+.sudoku-grid .sudoku-cell.box-bottom { border-bottom: 3px solid var(--forest-rim); }
+.sudoku-grid .sudoku-cell.box-right.box-bottom::after {
+  content: "";
+  position: absolute;
+  right: -2px; bottom: -2px;
+  width: 3px; height: 3px;
+  background: var(--forest-grass);
+  pointer-events: none;
+}
+.sudoku-grid .sudoku-cell.related { background-color: var(--classic-clue); }
+.sudoku-grid .sudoku-cell.same-value { background-color: var(--forest-grass); color: var(--forest-ink); }
+.sudoku-grid .sudoku-cell.selected {
+  background-color: var(--forest-grass);
+  box-shadow: inset 0 0 0 2px var(--classic-stamp);
+}
+.sudoku-grid .sudoku-cell.dup {
+  color: #9a4137;
+  background-color: #f1c9bc;
+}
+[data-theme="dark"] .sudoku-grid .sudoku-cell.dup { color: #ffbbae; background-color: #593e36; }
+.sudoku-notes {
+  position: absolute;
+  inset: 1px;
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  place-items: center;
+  color: color-mix(in srgb, var(--forest-ink) 90%, var(--forest-raised));
+  font: 600 clamp(8px, calc(var(--sudoku-cell-size) * .28), 14px)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.sudoku-grid .sudoku-cell:has(.sudoku-notes):focus-visible { outline-offset: -2px; }
+.board-toolbar .number-pad:has([data-number]) {
+  padding: 5px; gap: 4px;
+  background: var(--forest-paper);
+  border: 1px solid var(--forest-rim);
+  border-radius: 6px;
+}
+.number-pad button[data-number] {
+  color: var(--forest-ink);
+  background: var(--forest-raised);
+  border-radius: 3px;
+  box-shadow: inset 0 -2px var(--forest-seam);
+  font-family: var(--mono);
+}
+.number-pad button[data-number]:hover { background-color: var(--forest-grass); }
+.number-pad button[data-number][aria-pressed="true"] {
+  color: var(--white);
+  background: var(--blue);
+  box-shadow: inset 0 2px 0 var(--forest-shadow);
+}
+@media (forced-colors: active) {
+  .number-pad button[data-number][aria-pressed="true"],
+  .sudoku-entry-modes button[aria-pressed="true"] {
+    outline: 2px solid ButtonText;
+    outline-offset: -3px;
+  }
+}
+
+/* The gap paints each shared edge once. Grass and exposed soil differ by fill. */
+.mine-grid {
+  padding: 2px;
+  background: color-mix(in srgb, var(--forest-rim) 75%, var(--forest-grass));
+}
+@media (max-width: 620px) {
+  /* Leave space for the eight grid gaps, frame, and scroll container padding. */
+  .mine-size-easy { --mine-cell-size: min(42px, calc((100cqw - 18px) / 9)); }
+}
+.mine-grid .mine-cell {
+  position: relative;
+  background-color: var(--forest-grass);
+  font-family: var(--mono);
+}
+.mine-cell:nth-child(5n+2):not(.revealed, .mine, .flagged, .questioned)::before {
+  content: "";
+  position: absolute;
+  bottom: 18%; right: 18%;
+  width: 2px; height: 3px;
+  background: var(--forest-rim);
+  box-shadow: -3px 2px var(--forest-rim);
+  opacity: .35;
+  pointer-events: none;
+}
+.mine-grid .mine-cell:hover:not(.revealed) { background-color: var(--classic-clue); }
+.mine-grid .mine-cell.revealed { background-color: var(--classic-sheet); }
+/* Keep the classic number hues legible on sand, including at the 24px hard-mode tile size. */
+:root:not([data-theme="dark"]) .mine-cell[data-n="1"] { color: #284e9c; }
+:root:not([data-theme="dark"]) .mine-cell[data-n="2"] { color: #24653e; }
+:root:not([data-theme="dark"]) .mine-cell[data-n="3"] { color: #a43c2e; }
+:root:not([data-theme="dark"]) .mine-cell[data-n="4"] { color: #3e4381; }
+:root:not([data-theme="dark"]) .mine-cell[data-n="5"] { color: #76421c; }
+:root:not([data-theme="dark"]) .mine-cell[data-n="6"] { color: #16646d; }
+:root:not([data-theme="dark"]) .mine-cell[data-n="7"] { color: #393c37; }
+:root:not([data-theme="dark"]) .mine-cell[data-n="8"] { color: #565e62; }
+[data-theme="dark"] .mine-cell[data-n="8"] { color: #b7c1c5; }
+.mine-grid .mine-cell.questioned { color: var(--classic-mark); background-color: var(--classic-sheet); }
+.mine-grid .mine-cell.mine { background-color: #e0cbb1; box-shadow: none; }
+.mine-grid .mine-cell.exploded { background-color: #dc7762; }
+[data-theme="dark"] .mine-grid .mine-cell.mine { background-color: #756455; }
+[data-theme="dark"] .mine-grid .mine-cell.exploded { background-color: #b15d4b; }
+.mine-cell:is(.mine, .flagged), .mine-counter span { font-size: 0; }
+.mine-cell:is(.mine, .flagged)::after {
+  position: absolute;
+  width: 74%;
+  aspect-ratio: 1;
+  left: 13%; top: 13%;
+  background-position-x: 0;
+}
+.mine-cell.mine::after { background-position-x: 14.285714%; }
+@media (prefers-reduced-motion: no-preference) {
+  .mine-cell.flagged::after { animation: mine-flag-in 150ms ease-out; }
+}
+@keyframes mine-flag-in { from { transform: translateY(-2px) scale(.85); } }
+.mine-counter span::after {
+  display: block;
+  background-position-x: 14.285714%;
+  width: 20px;
+  height: 20px;
+}
+
+/* The 2048 nursery advances from acorn to golden pine; each wood tag retains its number. */
+.tiles-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(5px, 1.3vw, 9px);
+  padding: clamp(7px, 1.4vw, 12px);
+  border-radius: 8px;
+  background: var(--forest-seam);
+  box-shadow: inset 1px 1px var(--forest-grass), 0 3px 0 var(--forest-shadow);
+}
+.tiles-grid .tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: clamp(17px, 5vw, 30px);
+}
+.tiles-grid .tile-0 {
+  background-color: color-mix(in srgb, var(--forest-seam) 70%, var(--forest-paper));
+  box-shadow: inset 2px 2px color-mix(in srgb, var(--forest-rim) 48%, transparent),
+              inset -1px -1px var(--forest-paper);
+}
+.tiles-grid .tile:not(.tile-0) {
+  gap: 2px;
+  background-image: repeating-linear-gradient(0deg, transparent 0 10px, #63492d12 10px 11px, transparent 11px 16px);
+  box-shadow: inset 2px 2px #fff4bb70, inset -2px -3px #3a422b50;
+}
+.tiles-grid .tile:not(.tile-0)::before {
+  width: 37%;
+  aspect-ratio: 1;
+  background-position-x: var(--plant);
+}
+.tiles-grid .tile-2 { --plant: 28.571429%; background-color: #edd6a4; }
+.tiles-grid .tile-4 { --plant: 42.857143%; background-color: #dbdba3; }
+.tiles-grid .tile-8, .tiles-grid .tile-16 { --plant: 57.142857%; }
+.tiles-grid .tile-32, .tiles-grid .tile-64 { --plant: 71.428571%; }
+.tiles-grid .tile-128, .tiles-grid .tile-256 { --plant: 85.714286%; }
+.tiles-grid :is(.tile-512, .tile-1024, .tile-2048) { --plant: 100%; }
+.tiles-grid :is(.tile-1024, .tile-2048) { font-size: clamp(14px, 4vw, 25px); }
+[data-theme="dark"] .tiles-grid :is(.tile-2, .tile-4) { color: #34412d; }
+.tiles-grid:focus-visible, :is(.puzzle-grid, .sudoku-grid, .mine-grid) button:focus-visible {
+  outline: 2px solid var(--classic-stamp); outline-offset: -4px;
+}
+.puzzle-grid .cell.filled:focus-visible { outline-color: var(--forest-raised); }
+
+@media (forced-colors: active) {
+  .mine-cell:is(.mine, .flagged) { font-size: calc(var(--mine-cell-size) * .5); }
+  .mine-cell:is(.mine, .flagged)::after { display: none; }
+  .puzzle-grid .cell.filled { background-color: Highlight; }
+}

@@ -18,11 +18,11 @@ export function drawShareCard({ gameName, gameIcon, score, summary }) {
   canvas.height = 630;
   const ctx = canvas.getContext('2d');
 
-  // 背景：品牌蓝渐变 + 网格
+  // 背景：森林绿渐变 + 网格
   const gradient = ctx.createLinearGradient(0, 0, 1200, 630);
-  gradient.addColorStop(0, '#1a31a6');
-  gradient.addColorStop(0.55, '#2547e4');
-  gradient.addColorStop(1, '#101d5c');
+  gradient.addColorStop(0, '#274e40');
+  gradient.addColorStop(0.55, '#316850');
+  gradient.addColorStop(1, '#173b32');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 1200, 630);
   ctx.strokeStyle = 'rgba(255,255,255,0.07)';
@@ -30,11 +30,11 @@ export function drawShareCard({ gameName, gameIcon, score, summary }) {
   for (let x = 0; x <= 1200; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 630); ctx.stroke(); }
   for (let y = 0; y <= 630; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1200, y); ctx.stroke(); }
 
-  // 荧光色点缀
-  ctx.fillStyle = '#e2ff54';
+  // 薄荷色点缀
+  ctx.fillStyle = '#d5e9ab';
   roundRect(ctx, 80, 78, 58, 58, 14);
   ctx.fill();
-  ctx.fillStyle = '#101a3d';
+  ctx.fillStyle = '#203b30';
   ctx.font = '700 30px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -65,7 +65,7 @@ export function drawShareCard({ gameName, gameIcon, score, summary }) {
   ctx.font = '400 26px system-ui, "PingFang SC", sans-serif';
   ctx.fillText(dateText, 80, 566);
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#e2ff54';
+  ctx.fillStyle = '#d5e9ab';
   ctx.font = '600 28px system-ui, "PingFang SC", sans-serif';
   ctx.fillText('你能比我更快吗？', 1120, 566);
 

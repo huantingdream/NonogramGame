@@ -8,7 +8,23 @@ mkdirSync(root, { recursive: true });
 
 const GAMES = [
   {
-    id: 'tetris', name: '俄罗斯方块', en: 'Tetris', icon: '▟',
+    id: 'sokoban', name: '林间推箱', en: 'Sokoban',
+    intro: '挪动林间小径上的木箱，让每个目标格都放上一只箱子。六个关卡从单箱直推开始，逐步加入转弯、窄道和多箱调度。',
+    rules: [
+      '用方向键、WASD 或屏幕方向按钮移动。每次沿上下左右中的一个方向走一格。',
+      '人站在木箱旁时，朝它移动就会推动它。木箱后方必须有空地，一次只能推动一只箱子。',
+      '木箱只能向前推。要改变它的行进方向，先绕到箱子的另一侧。',
+      '全部目标格都放上木箱即通关。每一关单独记录最快用时。'
+    ],
+    tips: [
+      '先看目标的最后一推。从目标向外退两格，找出箱子和人最后分别要站在哪里。',
+      '不要把木箱推入没有目标的死角。两面贴墙后，人就走不到它后方了。',
+      '多箱关先保留通道，两只箱子若并排堵住窄口，可能就无法绕到另一侧。',
+      '需要沿墙转弯时，先将箱子对准通路再推向墙边。'
+    ]
+  },
+  {
+    id: 'tetris', name: '俄罗斯方块', en: 'Tetris',
     intro: '在 10 × 20 的棋盘中移动、旋转下落的方块，填满整行即可消除。用更少的空洞，争取更高的分数。',
     rules: [
       '点击开始游戏。← → / A D 移动，↑ / W / X 顺时针旋转，Z 逆时针旋转；↓ / S 加速下落，空格直接落到底。手机使用操作按钮，长按方向按钮可连续移动。',
@@ -25,7 +41,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'nonogram', name: '数织', en: 'Nonogram', icon: '▦',
+    id: 'nonogram', name: '数织', en: 'Nonogram',
     intro: '数织（Nonogram，又名数织方块、绘图方块）是一种图形逻辑谜题：根据每行每列的数字线索填涂格子，最终还原出一幅隐藏的像素图案。',
     rules: [
       '每行 / 每列左侧和上方的数字，表示该行（列）中连续填色格的长度。',
@@ -41,13 +57,15 @@ const GAMES = [
     ]
   },
   {
-    id: 'sudoku', name: '数独', en: 'Sudoku', icon: '▦',
+    id: 'sudoku', name: '数独', en: 'Sudoku',
     intro: '数独是最经典的数字逻辑游戏：在 9×9 的棋盘中填入 1–9，让每行、每列、每个 3×3 宫都不重复。',
     rules: [
       '每行必须恰好包含 1–9 各一次。',
       '每列必须恰好包含 1–9 各一次。',
       '每个粗线 3×3 宫必须恰好包含 1–9 各一次。',
-      '灰色为题目给定数字，不能修改。'
+      '灰色为题目给定数字，不能修改。',
+      '选中空格，点「笔记」或按 N 即可记下多个候选数字。再次输入同一数字会取消该笔记，按 ⌫ 可清除本格笔记。',
+      '切回「填数」后，填入数字会清空本格笔记，并划掉同行、同列、同宫的相同候选。点一次「撤回」即可恢复这次改动。'
     ],
     tips: [
       '先扫「唯一候选」：某格所在的行、列、宫已经排除了 8 个数字时，剩下那个就是答案。',
@@ -58,29 +76,30 @@ const GAMES = [
     ]
   },
   {
-    id: 'minesweeper', name: '扫雷', en: 'Minesweeper', icon: '▦',
-    intro: '扫雷：翻开所有安全格、避开全部地雷。数字告诉你周围 8 格里藏着几颗雷。本站题目经过免猜验证，只靠逻辑就能通关。',
+    id: 'minesweeper', name: '扫雷', en: 'Minesweeper',
+    intro: '扫雷：翻开所有安全格、避开全部地雷。数字告诉你周围 8 格里藏着几颗雷。确认雷的位置并插旗后，点数字可以快速翻开周围的格子。',
     rules: [
       '翻开的数字表示周围 8 格中地雷的数量。',
       '翻开所有非雷格即获胜；点到雷立即失败。',
-      '右键（或插旗模式）循环：插旗 → ? 标记 → 取消；「?」只是备忘，不影响胜负。',
+      '右键依次切换旗子、问号和空白，触屏可用棋盘下方的工具来标记。',
       '第一次点击永远不会踩雷。'
     ],
     tips: [
       '数字等于周围未开格数时，那些格子全是雷，直接全部插旗。',
-      '数字等于已插旗数时，周围其余格子都安全，可以一口气点开。',
+      '例如数字 2 旁边已有两面旗，切到「翻开」并点这个 2，其余相邻格就会一起翻开，问号格也会打开。请先确认旗子的位置，错旗会导致踩雷。',
       '1-2-1 和 1-2-2-1 是最常见的边线定式，记住它们能省下大量推理时间。',
       '减法思维：相邻两个数字的差，往往直接告诉你边缘格是雷还是安全。',
       '先清开阔区域再啃边角：大片展开的区域信息密度最高。'
     ]
   },
   {
-    id: '2048', name: '2048', en: '2048', icon: '▣',
+    id: '2048', name: '2048', en: '2048',
     intro: '2048：滑动棋盘让相同数字合并，一路加倍，直到合成 2048。规则一分钟上手，策略深不见底。',
     rules: [
       '每次滑动，所有方块朝该方向移动到底，相同数字相撞合并并加分。',
       '每次有效移动后随机出现一个新的 2 或 4。',
-      '合成 2048 即通关；棋盘填满且无法合并时本局结束。'
+      '合成 2048 即通关；棋盘填满且无法合并时本局结束。',
+      '普通局自动保存在当前浏览器，刷新或切换游戏后可继续。每日挑战单独开局，可点「返回普通局」继续先前的棋盘。'
     ],
     tips: [
       '把最大数字固定在一个角落（比如左下角），全程不要让它离开。',
@@ -91,7 +110,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'slitherlink', name: '数回', en: 'Slitherlink', icon: '▱',
+    id: 'slitherlink', name: '数回', en: 'Slitherlink',
     intro: '数回（Slitherlink）：在点阵上画线，最终连成唯一一条首尾相接、不分叉的环。数字是它的四条边中有几条属于环线。',
     rules: [
       '在相邻圆点之间画线，所有线段必须组成一个连续的闭环。',
@@ -108,7 +127,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'hashi', name: '数桥', en: 'Hashiwokakero', icon: '☷',
+    id: 'hashi', name: '数桥', en: 'Hashiwokakero',
     intro: '数桥（Hashiwokakero，桥之谜）：在岛屿之间搭单桥或双桥，让每座岛的桥数恰好等于它的数字，且所有岛连成一体。',
     rules: [
       '桥只能水平或垂直连接同一行 / 列的两座相邻岛屿。',
@@ -125,13 +144,13 @@ const GAMES = [
     ]
   },
   {
-    id: 'watermelon', name: '合成大西瓜', en: 'Suika Game', icon: '▦',
-    intro: '合成大西瓜：把水果丢进容器，同级水果相碰会合成更大的下一级，一路合成到大西瓜。水果堆越过警戒线即结束。',
+    id: 'watermelon', name: '合成大西瓜', en: 'Suika Game',
+    intro: '合成大西瓜：把水果丢进容器，同级水果相碰会合成更大的下一级，一路合成到大西瓜。越过警戒线后有 3 秒回落时间。',
     rules: [
       '移动瞄准线，点击或按空格丢下水果。',
       '两个相同水果碰撞后合成下一级水果并获得分数，共 11 级。',
       '两个大西瓜相撞会湮灭并奖励大量分数。',
-      '水果持续堆过顶部警戒线，本局结束。'
+      '水果堆越过警戒线 3 秒仍未回落，本局结束。'
     ],
     tips: [
       '同类水果尽量丢在同一侧，形成「合成流水线」，避免大水果被小水果隔开。',
@@ -142,7 +161,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'reaction', name: '反应测试', en: 'Reaction Test', icon: '▦',
+    id: 'reaction', name: '反应测试', en: 'Reaction Test',
     intro: '反应测试：等屏幕变绿的一刻立刻点击，测 5 次取平均。普通人的平均反应在 200–250 毫秒之间。',
     rules: [
       '屏幕变红后等待，变绿瞬间尽快点击。',
@@ -157,7 +176,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'aim', name: '瞄准训练', en: 'Aim Trainer', icon: '▦',
+    id: 'aim', name: '瞄准训练', en: 'Aim Trainer',
     intro: '瞄准训练：30 秒内尽可能多地点击出现的小球。球越小越难分，统计命中数、准确率与平均命中耗时。',
     rules: [
       '30 秒内点击随机出现的目标球。',
@@ -172,7 +191,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'netwalk', name: '管道', en: 'Netwalk', icon: '╋',
+    id: 'netwalk', name: '管道', en: 'Netwalk',
     intro: '管道（Netwalk）：旋转格子里的管道，让所有管口两两对接、整张棋盘连成一张网。一次旋转一个 90°，连通即胜利。',
     rules: [
       '点击格子，管道顺时针旋转 90°。',
@@ -188,7 +207,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'akari', name: '点灯', en: 'Akari', icon: '💡',
+    id: 'akari', name: '点灯', en: 'Akari',
     intro: '点灯（Akari，又名照明）：在白色格放灯照亮整个棋盘。灯照亮同行同列直到黑格，灯与灯不能互相照亮。',
     rules: [
       '灯照亮所在的整行整列，光线被黑格阻挡。',
@@ -205,7 +224,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'nurikabe', name: '数墙', en: 'Nurikabe', icon: '▩',
+    id: 'nurikabe', name: '数墙', en: 'Nurikabe',
     intro: '数墙（Nurikabe）：把格子涂成连成一片的「海」，留下若干座「岛」。每座岛恰好包含一个数字，岛的大小就等于这个数字。',
     rules: [
       '点击格子在 未定 → 海 → 岛 之间切换；数字格固定属于岛。',
@@ -222,7 +241,7 @@ const GAMES = [
     ]
   },
   {
-    id: 'kenken', name: '聪明格', en: 'KenKen', icon: '⊞',
+    id: 'kenken', name: '聪明格', en: 'KenKen',
     intro: '聪明格（KenKen，又名算独）：像数独一样每行每列不重复，同时每个粗线笼里的数字还要满足左上角的算式。',
     rules: [
       'N×N 的棋盘填入 1–N，每行每列数字不重复。',
@@ -242,9 +261,8 @@ const GAMES = [
 
 const SITE = '格间小游戏';
 
-function page({ id, name, en, icon, intro, rules, tips }) {
-  const title = `${name}（${en}）怎么玩？规则与技巧 - ${SITE}`;
-  const description = `${name}（${en}）规则详解与实用技巧：${intro}`;
+function layout({ title, description, game, content }) {
+  const playUrl = game ? `../#${game.id}` : '../';
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -252,110 +270,82 @@ function page({ id, name, en, icon, intro, rules, tips }) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${title}</title>
 <meta name="description" content="${description}" />
+<link rel="icon" type="image/svg+xml" href="../assets/icons/logo.svg" />
+<script src="../theme-init.js"></script>
 <link rel="stylesheet" href="./guide.css" />
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="../#${id}">← 返回 ${SITE}，直接玩${name}</a>
+  <a class="brand" href="../"><img src="../assets/icons/logo.svg" alt="" width="32" height="32" />${SITE}</a>
+  <span class="header-divider" aria-hidden="true">/</span>
+  <a class="library-link" href="./index.html"${game ? '' : ' aria-current="page"'}>游戏攻略</a>
+  <a class="return-link" href="${playUrl}">返回游戏<span aria-hidden="true"> ↗</span></a>
 </header>
 <main class="guide">
-  <p class="kicker">${icon} ${en.toUpperCase()} GUIDE</p>
-  <h1>${name}怎么玩？规则与技巧</h1>
-  <p class="intro">${intro}</p>
+${content}
+</main>
+<footer class="site-footer">© ${SITE} · 免费在线益智小游戏合集，无需下载，打开即玩</footer>
+</body>
+</html>
+`;
+}
 
-  <h2>基本规则</h2>
-  <ol>
-    ${rules.map((rule) => `<li>${rule}</li>`).join('\n    ')}
-  </ol>
+function gameIcon(game, size = 44) {
+  return `<img class="game-icon" src="../assets/icons/game-${game.id}.svg" alt="" width="${size}" height="${size}" />`;
+}
 
-  <h2>实用技巧</h2>
-  <ol>
-    ${tips.map((tip) => `<li>${tip}</li>`).join('\n    ')}
-  </ol>
+function listSection(title, items) {
+  return `<section class="reading-card">
+      <h2>${title}</h2>
+      <ol>${items.map(item => `<li>${item}</li>`).join('\n        ')}</ol>
+    </section>`;
+}
 
-  <div class="cta">
-    <a class="play-button" href="../#${id}">开始玩${name} →</a>
+function page(game) {
+  const { id, name, en, intro, rules, tips } = game;
+  return layout({
+    title: `${name}（${en}）怎么玩？规则与技巧 - ${SITE}`,
+    description: `${name}（${en}）规则详解与实用技巧：${intro}`,
+    game,
+    content: `  <div class="guide-hero">
+    <div class="hero-copy">
+      <p class="kicker" lang="en">${en} Guide</p>
+      <h1>${name}怎么玩？</h1>
+      <p class="intro">${intro}</p>
+    </div>
+    <div class="hero-icon" aria-hidden="true">${gameIcon(game, 72)}</div>
+  </div>
+  <div class="reading-grid">
+    ${listSection('基本规则', rules)}
+    ${listSection('实用技巧', tips)}
+  </div>
+  <nav class="cta" aria-label="攻略相关链接">
+    <a class="play-button" href="../#${id}">开始玩${name}<span aria-hidden="true"> →</span></a>
     <a class="more-link" href="./index.html">查看全部游戏攻略</a>
-  </div>
-</main>
-<footer class="site-footer">© ${SITE} · 免费在线益智小游戏合集，无需下载，打开即玩</footer>
-</body>
-</html>
-`;
+  </nav>`
+  });
 }
 
-const index = `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>游戏攻略与技巧大全 - ${SITE}</title>
-<meta name="description" content="${SITE}全部 13 款益智游戏的规则详解与解题技巧：数织、数独、扫雷、2048、数回、数桥、管道、点灯、数墙、聪明格、合成大西瓜、反应测试、瞄准训练。" />
-<link rel="stylesheet" href="./guide.css" />
-</head>
-<body>
-<header class="site-header">
-  <a class="brand" href="../">← 返回 ${SITE}</a>
-</header>
-<main class="guide">
-  <p class="kicker">GUIDES</p>
-  <h1>游戏攻略与技巧大全</h1>
-  <p class="intro">每款游戏都有规则详解和高手技巧。挑一款开始，或者直接回到游戏中边玩边学。</p>
+const index = layout({
+  title: `游戏攻略与技巧大全 - ${SITE}`,
+  description: `${SITE}全部 ${GAMES.length} 款游戏的规则详解与解题技巧：${GAMES.map(game => game.name).join('、')}。`,
+  content: `  <div class="guide-hero">
+    <div class="hero-copy">
+      <p class="kicker" lang="en">Game Guides</p>
+      <h1>游戏攻略与技巧大全</h1>
+      <p class="intro">每款游戏都有规则详解和高手技巧。挑一款开始，或者直接回到游戏中边玩边学。</p>
+    </div>
+  </div>
   <div class="guide-grid">
-    ${GAMES.map((game) => `<a class="guide-card" href="./${game.id}.html"><span class="guide-card-icon">${game.icon}</span><strong>${game.name}</strong><small>${game.en}</small><p>${game.intro}</p></a>`).join('\n    ')}
-  </div>
-</main>
-<footer class="site-footer">© ${SITE} · 免费在线益智小游戏合集，无需下载，打开即玩</footer>
-</body>
-</html>
-`;
+    ${GAMES.map(game => `<a class="guide-card" href="./${game.id}.html">
+      ${gameIcon(game)}
+      <span class="card-title"><strong>${game.name}</strong><small lang="en">${game.en}</small></span>
+      <span class="card-arrow" aria-hidden="true">↗</span>
+      <p>${game.intro}</p>
+    </a>`).join('\n    ')}
+  </div>`
+});
 
-const css = `/* 攻略页样式：独立于主站，轻量可读 */
-:root {
-  --ink: #101a3d; --muted: #69718c; --blue: #2547e4; --lime: #e2ff54;
-  --paper: #f6f7fb; --white: #ffffff; --soft-line: #e6e9f2;
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0; min-height: 100vh; color: var(--ink);
-  background: radial-gradient(circle at 12% 16%, rgba(226,255,84,.4) 0, transparent 320px),
-    radial-gradient(circle at 88% 80%, rgba(37,71,228,.14) 0, transparent 400px), var(--paper);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  -webkit-font-smoothing: antialiased; line-height: 1.75;
-}
-.site-header { max-width: 860px; margin: 0 auto; padding: 20px 24px 0; }
-.brand { color: var(--blue); font-weight: 700; text-decoration: none; font-size: .95rem; }
-.brand:hover { text-decoration: underline; }
-.guide { max-width: 860px; margin: 0 auto; padding: 18px 24px 48px; }
-.kicker { color: var(--blue); font-size: .78rem; font-weight: 800; letter-spacing: .18em; margin: 8px 0 4px; }
-h1 { font-size: clamp(1.7rem, 4.5vw, 2.5rem); line-height: 1.25; margin: 0 0 14px; letter-spacing: -.01em; }
-h2 { font-size: 1.25rem; margin: 30px 0 10px; padding-left: 12px; border-left: 4px solid var(--lime); }
-.intro { color: var(--muted); font-size: 1.02rem; }
-ol { padding-left: 1.4em; display: grid; gap: 10px; margin: 10px 0; }
-li::marker { color: var(--blue); font-weight: 800; }
-.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 34px; }
-.play-button {
-  display: inline-block; padding: 12px 26px; border-radius: 12px;
-  background: var(--lime); color: #101a3d; font-weight: 800; text-decoration: none;
-  box-shadow: 0 8px 22px rgba(35,48,91,.16);
-}
-.play-button:hover { transform: translateY(-1px); }
-.more-link { color: var(--blue); font-weight: 650; text-decoration: none; }
-.more-link:hover { text-decoration: underline; }
-.guide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 22px; }
-.guide-card {
-  display: grid; gap: 4px; padding: 16px 18px; background: var(--white);
-  border: 1px solid var(--soft-line); border-radius: 14px; color: inherit; text-decoration: none;
-  transition: border-color .15s ease, transform .15s ease;
-}
-.guide-card:hover { border-color: var(--blue); transform: translateY(-2px); }
-.guide-card-icon { font-size: 1.4rem; }
-.guide-card small { color: var(--muted); letter-spacing: .08em; }
-.guide-card p { margin: 6px 0 0; color: var(--muted); font-size: .85rem; line-height: 1.6; }
-.site-footer { max-width: 860px; margin: 0 auto; padding: 0 24px 30px; color: var(--muted); font-size: .8rem; }
-`;
-
-writeFileSync(join(root, 'guide.css'), css);
 writeFileSync(join(root, 'index.html'), index);
 for (const game of GAMES) {
   writeFileSync(join(root, `${game.id}.html`), page(game));

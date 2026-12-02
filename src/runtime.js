@@ -1,19 +1,21 @@
 // 外壳主控：游戏切换、计时与状态显示、共享弹窗接线。
 
 import { createTimer } from "./core/timer.js";
-import { formatElapsed, showToast } from "./core/utils.js";
+import { formatElapsed, setNextSeed, showToast } from "./core/utils.js";
 import { initApi } from "./core/api.js";
 
 import { initVictory, showVictory, closeVictory } from "./core/victory.js";
 
-import { animate, enterBoard, cancelMotion } from "./core/motion.js";
+import { animate, enterBoard, cancelMotion, withoutMotion } from "./core/motion.js";
 
+import { createGameTransition } from "./core/game-transition.js";
 import { initTheme } from "./core/theme.js";
 import { initBackgroundMotion, setBackgroundMotionContext } from "./core/background-motion.js";
 import { initSound, playSound } from "./core/sound.js";
 import { recordPlay } from "./core/stats.js";
 import { initDaily, recordIfDaily } from "./core/daily.js";
 
+import { recordRecentGame } from './core/recent-games.js';
 import { GAMES } from './games/registry.js';
 
 export function createGameRuntime(onGameChange) {
@@ -28,7 +30,7 @@ const statusLabels = {
 };
 
 let currentGame = null;
-let currentGameId = null;
+const transition = createGameTransition();
 
 let mountSeq = 0;
 
@@ -82,7 +84,7 @@ function buildGameContext(game) {
     toast: showToast,
     closeVictory,
     recordResult(score, gameOver) { recordPlay({...score, game: game.id}, gameOver); },
-    reportWin({ summary, score, gameOver = false }) {
+    reportWin({ summary, score, gameOver = false, nextLabel }) {
       setStatus(gameOver ? "incorrect" : "correct", gameOver ? "本局结束" : null);
       if (!gameOver) animate(document.querySelector('.board-card'), [
         { boxShadow: '0 0 0 0 rgba(23,70,209,0)' },
@@ -92,64 +94,58 @@ function buildGameContext(game) {
       const finalScore = { ...score, game: game.id };
       recordPlay(finalScore, gameOver);
       recordIfDaily(finalScore, gameOver);
-      showVictory({ summary, score: finalScore, gameOver });
+      showVictory({ summary, score: finalScore, gameOver, nextLabel });
     }
   };
 }
 
-async function mountGame(gameId) {
-  const game = GAMES.find((item) => item.id === gameId) || GAMES[0];
-  if (currentGameId === game.id) {
-    // Returning to the current game also invalidates any pending fade-out.
-    ++mountSeq;
-    cancelMotion(document.querySelector('#gameRoot'));
-    return true;
-  }
+async function mountGame(gameId, dailyOptions) {
+  const game = GAMES.find(item => item.id === gameId) || GAMES[0];
   const seq = ++mountSeq;
+  const isCurrent = () => seq === mountSeq;
+  transition.cancel();
+  if (currentGame === game && !dailyOptions) return true;
 
-  // 旧棋盘先淡出下沉，再挂载新游戏；减少动态时 animate 返回 null，直接继续
-  if (currentGame) {
-    const leaving = animate(document.querySelector("#gameRoot"), [
-      { opacity: 1, translate: '0 0' },
-      { opacity: 0, translate: '0 14px' }
-    ], { duration: 150, fill: 'forwards' });
-    if (leaving) {
-      // 兜底 400ms：动画若因后台节流等原因永远不完结，也不能让挂载卡死
-      await Promise.race([
-        leaving.finished,
-        new Promise((resolve) => setTimeout(resolve, 400))
-      ]).catch(() => {});
-      leaving.cancel(); // 动画已结束或被兜底：主动取消，清掉 forwards 填充，否则新棋盘会停在透明状态
+  const switching = currentGame !== null;
+  const prepared = switching && game.prepare ? await game.prepare(isCurrent, dailyOptions) : null;
+  if (!isCurrent()) return false;
+
+  function mount() {
+    if (!isCurrent()) return;
+    closeVictory();
+    const layout = document.querySelector(".game-layout");
+    cancelMotion(layout);
+    currentGame?.unmount();
+    timer.reset();
+    setStatus("idle");
+    currentGame = game;
+    setBackgroundMotionContext(game.id);
+    onGameChange(game, switching);
+    document.title = `格间 · ${game.name}`;
+    document.querySelector("#howToTitle").textContent = game.howToTitle;
+    document.querySelector("#howToContent").innerHTML = game.howTo;
+    document.querySelector("#guideLink").href = `./guide/${game.id}.html`;
+    recordRecentGame(game.id);
+    try {
+      history.replaceState(null, "", `#${game.id}`);
+    } catch (_) {}
+
+    game.mount(buildGameContext(game), prepared, dailyOptions);
+    if (dailyOptions && !game.prepare) {
+      game.configure?.(dailyOptions);
+      setNextSeed(dailyOptions.seed);
+      game.newGame();
     }
-    if (seq !== mountSeq) return false; // 等待期间又切了别的游戏，放弃这次挂载
+    if (!switching) {
+      enterBoard(document.querySelector("#controlPanel"));
+      enterBoard(document.querySelector("#boardToolbar"));
+    }
   }
 
-  closeVictory();
-  cancelMotion(document.querySelector(".game-layout"));
-  if (currentGame) currentGame.unmount();
-  timer.reset();
-  setStatus("idle");
-
-  currentGame = game;
-  currentGameId = game.id;
-  setBackgroundMotionContext(game.id);
-
-  onGameChange(game);
-  document.querySelector("#brandSubtitle").textContent = game.subtitle;
-  document.title = `格间 · ${game.name}`;
-  document.querySelector("#howToTitle").textContent = game.howToTitle;
-  document.querySelector("#howToContent").innerHTML = game.howTo;
-  document.querySelector("#guideLink").href = `./guide/${game.id}.html`;
-
-  try {
-    localStorage.setItem(STORAGE_KEY, game.id);
-    history.replaceState(null, "", `#${game.id}`);
-  } catch (_) {}
-
-  game.mount(buildGameContext(game));
-  enterBoard(document.querySelector("#controlPanel"));
-  enterBoard(document.querySelector("#boardToolbar"));
-  return true;
+  // The card transition already animates the new cells and toolbar together.
+  if (switching) await transition.run(() => withoutMotion(mount));
+  else mount();
+  return isCurrent();
 }
 
 // ---------------------------------------------------------------------------
@@ -181,13 +177,11 @@ initVictory({
 initDaily({ games: GAMES, onSelect: mountGame });
 
 
-let initialGame = GAMES[0].id;
-try {
-  const fromHash = window.location.hash.replace("#", "");
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (GAMES.some((game) => game.id === fromHash)) initialGame = fromHash;
-  else if (saved && GAMES.some((game) => game.id === saved)) initialGame = saved;
-} catch (_) {}
+const fromHash = window.location.hash.slice(1);
+let initialGame = GAMES.find(game => game.id === fromHash)?.id;
+if (!initialGame) {
+  try { initialGame = localStorage.getItem(STORAGE_KEY); } catch {}
+}
 mountGame(initialGame);
 
 // 首屏：顶栏与棋盘卡片依次浮入，第一印象更精致（用 scale 而非位移，避免瞬时撑出页面滚动条）
@@ -204,6 +198,6 @@ initApi().catch(() => showToast("账号服务暂时无法连接，可稍后重�
 return {
   selectGame: mountGame,
   getActiveGame: () => currentGame,
-  dispose() { ++mountSeq; currentGame?.unmount(); timer.reset(); if (document.querySelector("#victoryModal")) closeVictory(); }
+  dispose() { ++mountSeq; transition.cancel(); currentGame?.unmount(); timer.reset(); if (document.querySelector("#victoryModal")) closeVictory(); }
 };
 }

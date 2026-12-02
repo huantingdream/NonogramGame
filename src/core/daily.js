@@ -1,6 +1,6 @@
 // 每日挑战：日期 + 游戏 + 规格 推出确定性种子，所有玩家同题；
 // 完成任意一款即打卡，连续打卡天数持久化在本机。
-import { escapeHtml, setNextSeed, showToast } from './utils.js';
+import { escapeHtml, showToast } from './utils.js';
 import { pop } from './motion.js';
 
 const DAILY_KEY = 'gejian:daily';
@@ -148,10 +148,8 @@ export async function startDaily(gameId) {
   const config = DAILY_CONFIG[gameId];
   if (!game || !config || typeof selectGame !== 'function') return;
   const request = ++dailyRequest;
-  const mounted = await selectGame(gameId);
+  const seed = dailySeed(todayKey(), gameId, config.size, config.difficulty);
+  const mounted = await selectGame(gameId, { ...config, seed });
   if (mounted === false || request !== dailyRequest) return;
-  if (typeof game.configure === 'function') game.configure(config);
-  setNextSeed(dailySeed(todayKey(), gameId, config.size, config.difficulty));
-  game.newGame();
   showToast(`📅 今日挑战：${game.name}，所有玩家同题`);
 }

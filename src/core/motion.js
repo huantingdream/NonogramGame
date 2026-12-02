@@ -2,11 +2,17 @@
 const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const running = new Set();
 const byElement = new WeakMap();
+let suppressAnimations = false;
 export const motionEnabled = () => !preference.matches;
+export function withoutMotion(update) {
+  const previous = suppressAnimations;
+  suppressAnimations = true;
+  try { return update(); } finally { suppressAnimations = previous; }
+}
 export function animate(element, frames, options = {}) {
   if (!element) return null;
   byElement.get(element)?.cancel();
-  if (!motionEnabled() || !element.animate) return null;
+  if (suppressAnimations || !motionEnabled() || !element.animate) return null;
   let animation;
   try {
     animation = element.animate(frames, {

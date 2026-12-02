@@ -1,0 +1,47 @@
+.jh-choice-heading .jh-guide-trigger {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 44px;
+  padding: 0 3px 0 0; border: 0; background: transparent; color: var(--jh-accent);
+  font: inherit; white-space: nowrap;
+}
+.jh-guide-trigger .jh-guide-mark {
+  display: inline-grid; place-items: center; border: 1px solid currentColor; border-radius: 50%;
+  width: 15px; height: 15px; font: 700 11px/1 var(--mono);
+}
+.jh-move-guide.modal {
+  position: fixed; inset: 0; margin: auto; width: min(420px, calc(100% - 26px));
+  max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain;
+  padding: clamp(15px, 3vw, 23px); border: 1px solid var(--jh-line); border-top: 3px solid var(--jh-accent);
+  border-radius: 12px; background: var(--jh-panel); color: var(--jh-ink); box-shadow: 0 16px 54px #14251c40;
+}
+.jh-move-guide::before { content: none; }
+.jh-move-guide::backdrop { background: rgb(23 32 25 / 43%); backdrop-filter: blur(2px); }
+.jh-guide-header { display: flex; align-items: center; gap: 10px; }
+.jh-guide-header h2 { margin: 0; font: 800 1.35rem/1.35 var(--jh-serif); }
+.jh-guide-header p, .jh-guide-keys { margin: 3px 0 0; color: var(--jh-muted); font-size: .84rem; }
+.jh-guide-intent { white-space: nowrap; }
+.jh-guide-trigger:hover, .jh-guide-trigger:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.jh-guide-close { align-self: start; flex: 0 0 40px; height: 40px; margin-left: auto; border: 1px solid var(--jh-line);
+  border-radius: 6px; background: var(--jh-soft); color: var(--jh-ink); font: 1.3rem/1 sans-serif; }
+.jh-guide-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.jh-guide-list li { padding: 10px 0; border-top: 1px solid var(--jh-line); }
+.jh-guide-list p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; margin: 3px 0 0; font-size: .91rem; }
+.jh-guide-list p span, .jh-guide-list small { color: var(--jh-muted); font-size: .81rem; }
+.jh-guide-list small { display: block; margin-top: 3px; line-height: 1.5; }
+.jh-guide-name { display: flex; align-items: center; gap: 7px; }
+.jh-move-guide kbd { padding: 0 4px; border: 1px solid var(--jh-line); border-radius: 3px; color: var(--jh-muted); font: .72rem/1.5 var(--mono); }
+.jh-guide-effects { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.jh-guide-effects b { padding: 2px 6px; border-radius: 4px; background: var(--jh-active); color: var(--jh-accent); font-size: .78rem; }
+.jh-guide-effects [data-tone="lost"], .jh-guide-effects [data-tone="defeat"] { color: var(--jh-wax); background: var(--jh-wax-soft); }
+.jh-choices .jh-choice-arrow kbd {
+  display: inline-block; min-width: 16px; text-align: center; border: 1px solid var(--jh-line); border-radius: 3px;
+  color: var(--jh-muted); font: .72rem/1.35 var(--mono);
+}
+@media (hover: none) and (pointer: coarse) {
+  .jh-guide-name kbd, .jh-guide-keys, .jh-choices .jh-choice-arrow kbd { display: none; }
+}
+@media (min-width: 681px) and (max-width: 899px) and (max-height: 740px) {
+  .jh-journey[data-journey-phase="combat"] { --scene-columns: minmax(0, .86fr) minmax(0, 1.14fr); }
+  .jh-journey[data-journey-phase="combat"] .jh-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jh-journey[data-journey-phase="combat"] .jh-choices button { gap: 6px; padding: 8px; }
+  .jh-journey[data-journey-phase="combat"] .jh-choice-arrow { display: none; }
+}

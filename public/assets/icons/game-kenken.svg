@@ -1,8 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs><linearGradient id="bg" x1="14.644660940672622%" y1="14.64466094067263%" x2="85.35533905932738%" y2="85.35533905932738%">
-      <stop offset="0%" stop-color="#8b5cf6"/>
-      <stop offset="100%" stop-color="#6d28d9"/>
-    </linearGradient></defs>
-  <rect x="0" y="0" width="256" height="256" rx="56.32" fill="url(#bg)"/>
-  <g transform="translate(53.760000000000005, 53.760000000000005) scale(6.1866666666666665)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" /><line x1="8" x2="16" y1="6" y2="6" /><line x1="16" x2="16" y1="14" y2="18" /><path d="M16 10h.01" /><path d="M12 10h.01" /><path d="M8 10h.01" /><path d="M12 14h.01" /><path d="M8 14h.01" /><path d="M12 18h.01" /><path d="M8 18h.01" /></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="6" fill="#d6beb7"/>
+  <rect width="32" height="30" rx="6" fill="#eedbd5"/>
+  <g shape-rendering="crispEdges">
+    <path d="M8 4h16v2h2v18h-2v2H8v-2H6V6h2z" fill="#7d5453"/>
+    <rect x="8" y="6" width="16" height="17" fill="#b78272"/>
+    <rect x="9" y="7" width="14" height="6" fill="#433d3a"/>
+    <rect x="10" y="8" width="12" height="4" fill="#e7e5ba"/>
+    <path d="M12 8h1v1h2v1h-2v2h-1v-2h-1V9h1zM17 10h4v1h-4z" fill="#60694e"/>
+    <path d="M9 15h4v3H9zM15 15h3v3h-3zM9 20h4v3H9zM15 20h3v3h-3z" fill="#f6dfc2"/>
+    <rect x="20" y="15" width="3" height="8" fill="#96503e"/>
+    <rect x="20" y="16" width="3" height="1" fill="#cb8865"/>
+  </g>
 </svg>

@@ -5,6 +5,8 @@ import { createPool } from '../server/db.js';
 import { hashPassword } from '../server/password.js';
 import { migrate } from '../server/migrate.js';
 import { buildApp } from '../server/app.js';
+import { checkJianghuApi } from './jianghu-api-scenarios.mjs';
+import { checkMarketApi } from './market-api-scenarios.mjs';
 import { checkDuelApi } from './duel-api-scenarios.mjs';
 if (process.env.MYSQL_DATABASE !== 'gejian_test') throw new Error('Integration tests require the isolated gejian_test database');
 const pool=createPool(); await migrate(pool);
@@ -49,6 +51,11 @@ test('real MySQL sessions, ownership, validation, concurrency, leaderboard order
  for(const [seed,points,elapsedSeconds] of [[401,800,90],[402,800,60],[403,1200,120]]) assert.equal((await post('/api/scores',{...base,game:'tetris',size:200,difficulty:'normal',puzzleSeed:seed,points,elapsedSeconds})).statusCode,200);
  rows=(await get('/api/leaderboard?game=tetris&size=200&difficulty=normal')).json().scores;
  assert.deepEqual(rows.map(r=>[r.points,r.elapsedSeconds]),[[1200,120],[800,60],[800,90]]);
+ for (const [size,elapsedSeconds,puzzleSeed] of [[901,18,501],[902,7,502],[901,12,503]]) {
+   assert.equal((await post('/api/scores',{...base,game:'sokoban',size,difficulty:'normal',elapsedSeconds,puzzleSeed})).statusCode,200);
+ }
+ rows=(await get('/api/leaderboard?game=sokoban&size=901&difficulty=normal')).json().scores;
+ assert.deepEqual(rows.map(r=>[r.size,r.elapsedSeconds]),[[901,12],[901,18]]);
  // Personal history is private, independent of public leaderboard submissions, and not capped at 300.
  assert.equal((await get('/api/me/stats')).json().summary.total,0);
  const play={id:randomUUID(),game:'nonogram',size:5,difficulty:'easy',elapsedSeconds:10,gameOver:false,ts:Date.now()};
@@ -72,15 +79,23 @@ test('real MySQL sessions, ownership, validation, concurrency, leaderboard order
  for (const [points,elapsedSeconds] of [[800,60],[1200,90]]) assert.equal((await post('/api/me/plays',{...batch,plays:[{...play,id:randomUUID(),game:'tetris',size:200,difficulty:'normal',points,elapsedSeconds,gameOver:true}]})).statusCode,200);
  const tetrisBest=(await get('/api/me/stats')).json().best.find(p=>p.game==='tetris');
  assert.equal(tetrisBest.points,1200);assert.equal(tetrisBest.completions,2);
- const second=await post('/api/auth/register',{email:`stats-other-${randomUUID()}@example.test`,password,nickname:'另一个账号'},{cookie:''});
+ const otherEmail=`stats-other-${randomUUID()}@example.test`;
+ const second=await post('/api/auth/register',{email:otherEmail,password,nickname:'另一个账号'},{cookie:''});
  users.push(second.json().user.uid);const otherCookie=second.headers['set-cookie'].split(';')[0];
  assert.equal((await app.inject({url:'/api/me/stats',headers:{cookie:otherCookie}})).json().summary.total,0);
  assert.equal((await post('/api/me/plays',batch,{cookie:otherCookie})).statusCode,409,'queued A data cannot be written using B cookie');
  assert.equal((await app.inject({url:'/api/me/stats',headers:{cookie:otherCookie}})).json().summary.total,0);
+ await t.test('夜市房间、隐藏出价、断线重试和回合截止', () => checkMarketApi({ app, pool, origin,
+  owner:{ uid:users[0], cookie }, other:{ uid:users[1], cookie:otherCookie } }));
  await t.test('江湖切磋隐藏出招、交手结果与断线重试', () => checkDuelApi({ app, pool, origin,
   owner:{ uid:users[0], cookie }, other:{ uid:users[1], cookie:otherCookie } }));
  const anotherLogin=await post('/api/auth/login',{email,password},{cookie:''});
+ await checkJianghuApi({ app, pool, origin, owner:{ uid:users[0],cookie }, other:{ uid:users[1],cookie:otherCookie,email:otherEmail,password }, device:anotherLogin.headers['set-cookie'].split(';')[0] });
  assert.equal((await app.inject({url:'/api/me/stats',headers:{cookie:anotherLogin.headers['set-cookie'].split(';')[0]}})).json().summary.total,325,'another device sees the same account history');
+ const sokobanPlays=[[901,18],[902,7],[901,12]].map(([size,elapsedSeconds])=>({...play,id:randomUUID(),game:'sokoban',size,difficulty:'normal',elapsedSeconds}));
+ assert.equal((await post('/api/me/plays',{...batch,plays:sokobanPlays})).statusCode,200);
+ const sokobanBest=(await get('/api/me/stats')).json().best.filter(p=>p.game==='sokoban').sort((a,b)=>a.size-b.size);
+ assert.deepEqual(sokobanBest.map(p=>[p.size,p.elapsedSeconds,p.completions]),[[901,12,2],[902,7,1]]);
  const oldCookie=cookie;
  assert.equal((await post('/api/auth/logout',{})).statusCode,200);
  assert.equal((await get('/api/auth/me')).json().user,null);

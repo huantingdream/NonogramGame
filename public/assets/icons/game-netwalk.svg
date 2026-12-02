@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs><linearGradient id="bg" x1="14.644660940672622%" y1="14.64466094067263%" x2="85.35533905932738%" y2="85.35533905932738%">
-      <stop offset="0%" stop-color="#22c55e"/>
-      <stop offset="100%" stop-color="#15803d"/>
-    </linearGradient></defs>
-  <rect x="0" y="0" width="256" height="256" rx="56.32" fill="url(#bg)"/>
-  <g transform="translate(53.760000000000005, 53.760000000000005) scale(6.1866666666666665)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="8" x="3" y="3" rx="2" /><path d="M7 11v4a2 2 0 0 0 2 2h4" /><rect width="8" height="8" x="13" y="13" rx="2" /></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="6" fill="#accdbf"/>
+  <rect width="32" height="30" rx="6" fill="#cde5db"/>
+  <g shape-rendering="crispEdges">
+    <path d="M4 7h7v5h11V7h6v11h-9v8h-6v-8H4z" fill="#285e50"/>
+    <path d="M6 7h3v7h15V7h2v9h-9v9h-2v-9H6z" fill="#579179"/>
+    <path d="M3 5h9v4H3zM21 5h8v4h-8zM12 23h8v4h-8z" fill="#49745c"/>
+    <path d="M3 6h9v1H3zM21 6h8v1h-8zM12 24h8v1h-8z" fill="#a5c99f"/>
+  </g>
 </svg>

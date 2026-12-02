@@ -27,7 +27,7 @@ export function Leaderboard({ getActiveGame }) {
       <button className="modal-close" data-close-leaderboard aria-label="关闭" onClick={() => setOpen(false)}>×</button><span className="modal-kicker">LEADERBOARD</span><h2 id="leaderboardTitle">{scoreHeading(filter.game)}</h2>
       <div className="leaderboard-filters">
         <label><span>游戏</span><select id="leaderboardGame" value={game.id} onChange={e => select(GAMES.find(g => g.id === e.target.value))}>{GAMES.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-        <label><span>规格</span><select id="leaderboardSize" value={filter.size} onChange={e => setFilter({...filter, size: Number(e.target.value)})}>{game.sizes.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
+        <label><span>{game.id === 'sokoban' ? '关卡' : '规格'}</span><select id="leaderboardSize" value={filter.size} onChange={e => setFilter({...filter, size: Number(e.target.value)})}>{game.sizes.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
         <label><span>难度</span><select id="leaderboardDifficulty" value={filter.difficulty} onChange={e => setFilter({...filter, difficulty: e.target.value})}>{game.difficulties.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}</select></label>
       </div>
       <div className="leaderboard-state" id="leaderboardState" role="status" aria-live="polite">{message}</div>

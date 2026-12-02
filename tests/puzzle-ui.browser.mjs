@@ -119,6 +119,47 @@ export async function classicPuzzles(tab, baseURL) {
   return 'PASS: nonogram, sudoku, minesweeper, 2048, slitherlink and hashi input/reset/undo smoke checks';
 }
 
+export async function forestSokoban(tab, baseURL) {
+  const { page, open } = helpers(tab, baseURL);
+  await open('sokoban', '.sokoban-board');
+  const firstLevel = page.locator('.sokoban-levels [data-level="1"]');
+  const board = page.locator('.sokoban-board');
+  const right = page.locator('.sokoban-pad [data-direction="right"]');
+  const undo = page.locator('.sokoban-controls [data-action="undo"]');
+  const playerPosition = () => board.locator('.player').getAttribute('data-cell');
+  await firstLevel.click();
+  const initial = await playerPosition();
+  await board.press('ArrowLeft');
+  assert.equal(await page.locator('#sokobanSteps').textContent(), '0');
+  await board.press('ArrowRight');
+  await right.click();
+  assert.equal(await page.locator('#sokobanPushes').textContent(), '1');
+  await undo.click();
+  assert.equal(await page.locator('#sokobanPushes').textContent(), '0');
+  await undo.click();
+  assert.equal(await playerPosition(), initial);
+  assert.equal(await undo.isDisabled(), true);
+  await page.locator('#howToButton').click();
+  await page.locator('#howToModal [data-close-modal]').first().press('ArrowRight');
+  await page.locator('#howToModal [data-close-modal]').first().click();
+  assert.equal(await playerPosition(), initial);
+  for (let i = 0; i < 3; i++) await right.click();
+  await page.locator('#victoryModal[open]').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#victorySummary').textContent(), /3 步.*2 次/);
+  assert.equal(await page.locator('#nextPuzzleButton').textContent(), '进入下一关');
+  await page.locator('#nextPuzzleButton').click();
+  assert.equal(await page.locator('.sokoban-levels [aria-checked="true"]').getAttribute('data-level'), '2');
+  assert.equal(await page.locator('#sokobanSteps').textContent(), '0');
+  await open('sokoban', '.sokoban-board');
+  assert.equal(await firstLevel.getAttribute('data-completed'), 'true');
+  assert.equal(await page.locator('.sokoban-levels [aria-checked="true"]').getAttribute('data-level'), '2');
+  await page.locator('.sokoban-levels [data-level="6"]').click();
+  assert.equal(await board.locator('.box').count(), 3);
+  await page.locator('#controlPanel [data-action="restart"]').click();
+  assert.equal(await page.locator('#sokobanSteps').textContent(), '0');
+  return 'PASS: Sokoban blocking, walking, pushing, undo, modal input isolation, completion, saved progress and level selection';
+}
+
 export async function actionGames(tab, baseURL) {
   const { page, open } = helpers(tab, baseURL);
   await open('reaction', '.reaction-surface');
@@ -150,7 +191,13 @@ if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pat
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const tab = { playwright: page, goto: url => page.goto(url) };
-    for (const run of [newPuzzles, classicPuzzles, actionGames]) console.log(await run(tab, process.env.GAME_BASE_URL || 'http://127.0.0.1:7100/'));
+    for (const run of [newPuzzles, classicPuzzles, forestSokoban, actionGames]) console.log(await run(tab, process.env.GAME_BASE_URL || 'http://127.0.0.1:7100/'));
+    const { gameSwitches } = await import('./game-switch.browser.mjs');
+    console.log(await gameSwitches(browser, process.env.GAME_BASE_URL || 'http://127.0.0.1:7100/'));
+    const { resume2048 } = await import('./resume-2048.browser.mjs');
+    console.log(await resume2048(browser, process.env.GAME_BASE_URL || 'http://127.0.0.1:7100/'));
+    const { sudokuNotes } = await import('./sudoku-notes.browser.mjs');
+    console.log(await sudokuNotes(browser, process.env.GAME_BASE_URL || 'http://127.0.0.1:7100/'));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 }

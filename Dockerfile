@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY index.html vite.config.js ./
+COPY jianghu ./jianghu
+COPY market ./market
 COPY duel ./duel
 COPY src ./src
 COPY shared ./shared

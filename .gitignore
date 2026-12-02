@@ -2,6 +2,9 @@
 *-debug.log
 node_modules/
 dist/
+/.local/
+/data/
+/source.tar.gz
 .env
 .env.*
 !.env.example

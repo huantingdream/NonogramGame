@@ -1,0 +1,258 @@
+/* Each map uses the same timber frame, with a different material inside. */
+:is(.line-board, .netwalk-grid, .akari-grid, .nurikabe-grid, .kenken-grid) {
+  --trail-post: #805d3d;
+  --pond: #9dc8c5;
+  --water-line: #517e82;
+  --shore: #c7da9e;
+  --bank: #ae9061;
+  --bank-edge: #5f7956;
+  --wood: #815e42;
+  --timber-light: #e6c193;
+  --timber-dark: #79563b;
+  --hill: #394d40;
+  --pebble: #dedac5;
+  --ink-on-hill: #fff8dd;
+  --lit: #f6de99;
+  --lit-ink: #675019;
+  --good-tile: #c6e3af;
+  --bad-tile: #f2cbc1;
+  --frame: inset 0 1px 0 #ffffff4a, inset 0 -2px 0 #25251a29, 0 3px 0 var(--forest-shadow);
+  border: 2px solid var(--forest-rim);
+  border-radius: 6px;
+  box-shadow: var(--frame);
+}
+[data-theme="dark"] :is(.line-board, .netwalk-grid, .akari-grid, .nurikabe-grid, .kenken-grid) {
+  --trail-post: #c9a476;
+  --pond: #38575b;
+  --water-line: #83a7a6;
+  --shore: #52664c;
+  --bank: #715f45;
+  --bank-edge: #96a87c;
+  --wood: #a78967;
+  --timber-light: #d5ad7c;
+  --timber-dark: #896b4b;
+  --hill: #202e29;
+  --pebble: #485448;
+  --ink-on-hill: #f3efd7;
+  --lit: #655530;
+  --lit-ink: #ffe49d;
+  --good-tile: #3d6148;
+  --bad-tile: #69423c;
+}
+.line-board .edge-hit:focus-visible,
+:is(.netwalk-grid, .akari-grid, .nurikabe-grid, .kenken-grid) button:focus-visible {
+  position: relative;
+  z-index: 4;
+  outline: 2px solid var(--forest-ink);
+  outline-offset: -3px;
+}
+.line-board .edge-hit:focus-visible { position: absolute; }
+
+/* 数回 · survey posts on a field map */
+.loop-board {
+  background-color: var(--forest-paper);
+  background-image: linear-gradient(to bottom, #ffffff1c, transparent 22%),
+    repeating-linear-gradient(0deg, transparent 0 12px, #a6825020 12px 13px, transparent 13px 24px);
+}
+.loop-board .loop-dot {
+  fill: var(--trail-post);
+  stroke: var(--forest-ink);
+  stroke-width: .025;
+  shape-rendering: crispEdges;
+}
+.loop-board .loop-dot.warn { fill: var(--danger); stroke: var(--danger); stroke-width: .05; }
+.loop-board .guide-line { stroke: var(--forest-seam); stroke-width: .035; stroke-dasharray: .065 .065; }
+.loop-board .drawn-line { stroke: var(--connected-line); stroke-width: .095; stroke-linecap: butt; }
+.loop-board .loop-clue { font-family: var(--mono); color: var(--forest-ink); }
+.loop-board .loop-clue.satisfied { color: var(--success); }
+.loop-board .loop-clue.overfull { color: var(--danger); text-decoration: underline; }
+.loop-board .edge-hit { color: var(--danger); font-family: var(--mono); font-weight: 800; }
+
+/* 数桥 · plank bridges on a tiled pond */
+.bridge-board {
+  background: var(--pond) url('/assets/puzzle-ripples.webp') left top / 116px 72px repeat;
+  image-rendering: pixelated;
+}
+.bridge-board .guide-line { stroke: var(--water-line); stroke-dasharray: .07 .085; stroke-width: .032; }
+.bridge-board .deck-plank { fill: var(--timber-light); }
+.bridge-board .deck-joint { fill: var(--timber-dark); }
+.bridge-board .drawn-line { stroke-width: .105; stroke-linecap: butt; }
+.bridge-board .deck-h { stroke: url('#bridge-deck-h'); }
+.bridge-board .deck-v { stroke: url('#bridge-deck-v'); }
+.bridge-board .bridge-island {
+  --islet-shape: polygon(0 25%, 12% 25%, 12% 12%, 25% 12%, 25% 0,
+    75% 0, 75% 12%, 88% 12%, 88% 25%, 100% 25%, 100% 75%,
+    88% 75%, 88% 88%, 75% 88%, 75% 100%, 25% 100%, 25% 88%, 12% 88%, 12% 75%, 0 75%);
+  --islet-top: var(--shore);
+  --islet-edge: var(--bank-edge);
+  isolation: isolate;
+  pointer-events: none;
+  border: 0;
+  border-radius: 0;
+  padding-bottom: .08em;
+  font-family: var(--mono);
+  color: var(--forest-ink);
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 0 #213e3435);
+}
+.bridge-island::before, .bridge-island::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: var(--islet-shape);
+}
+.bridge-island::before { inset: 0; background: var(--islet-edge); }
+.bridge-island::after {
+  inset: 2px;
+  background: linear-gradient(to bottom, #fff7b750 0 9%, transparent 9% 76%, var(--bank) 76%), var(--islet-top);
+}
+.bridge-board .bridge-island.satisfied {
+  --islet-top: var(--good-tile); --islet-edge: var(--success);
+  color: var(--success); background: transparent;
+}
+.bridge-board .bridge-island.linked { --islet-edge: var(--connected-line); }
+.bridge-board .bridge-island.overfull {
+  --islet-top: var(--bad-tile); --islet-edge: var(--danger);
+  color: var(--danger); background: transparent;
+}
+.bridge-board .bridge-island.linked.overfull { --islet-edge: var(--connected-line); }
+.bridge-board .edge-hit:hover, .bridge-board .edge-hit:focus-visible { background-color: #fff5c83b; }
+@media (max-width: 380px) {
+  .bridge-board .bridge-island {
+    width: calc(73% / var(--span));
+    height: calc(73% / var(--span));
+    font-size: 14px;
+  }
+}
+
+/* 管道 · flanged channels and square rivets */
+.netwalk-grid {
+  gap: 1px; padding: 5px; background: var(--forest-seam);
+}
+.netwalk-grid .netwalk-cell {
+  --pipe-metal: #75857d;
+  --pipe-groove: #c3ccbf;
+  --pipe-band: #475d54;
+  --loose: #ad5140;
+  background: var(--forest-paper);
+  box-shadow: inset 1px 1px #ffffff31, inset -1px -1px #36483a25;
+  border-radius: 1px;
+}
+[data-theme="dark"] .netwalk-grid .netwalk-cell {
+  --pipe-metal: #919f92; --pipe-groove: #c1c6ad; --pipe-band: #57675d; --loose: #ff9c87;
+}
+.netwalk-grid .netwalk-cell.connected {
+  --pipe-metal: var(--connected-line); --pipe-groove: #b9e3df; --pipe-band: #386479;
+  background-color: var(--connected-paper);
+}
+[data-theme="dark"] .netwalk-grid .netwalk-cell.connected {
+  --pipe-metal: #6995ad; --pipe-groove: #c0dedc; --pipe-band: #56889c;
+}
+.netwalk-grid.won .netwalk-cell.connected {
+  --pipe-metal: var(--success); --pipe-groove: var(--good-tile); --pipe-band: var(--forest-rim);
+  background-color: var(--good-tile);
+}
+.netwalk-cell svg { width: 100%; height: 100%; }
+.netwalk-grid .netwalk-cell svg path { stroke-linecap: butt; stroke-linejoin: miter; }
+.netwalk-grid .netwalk-cell svg .pipe-casing { stroke: var(--pipe-metal); stroke-width: 2.65; }
+.netwalk-grid .netwalk-cell svg .pipe-band { stroke: var(--pipe-band); stroke-width: .75; }
+.netwalk-grid .netwalk-cell svg .pipe-flow { stroke: var(--pipe-groove); stroke-width: .95; }
+.netwalk-grid .netwalk-cell svg .pipe-flow.dangling {
+  stroke: var(--loose); stroke-dasharray: .95 .66; stroke-width: 1.08;
+}
+.pipe-hub { fill: var(--pipe-band); stroke: var(--pipe-metal); stroke-width: .28; }
+.pipe-rivet { fill: var(--pipe-groove); }
+
+/* 点灯 · lanterns, stone walls and golden pools of light */
+.akari-grid { gap: 2px; padding: 6px; background: var(--forest-seam); }
+.akari-grid .akari-cell {
+  border-radius: 1px;
+  background-color: var(--forest-raised);
+  font-family: var(--mono);
+  box-shadow: inset -1px -1px #4e50321c;
+}
+.akari-grid .akari-cell.black {
+  color: var(--ink-on-hill);
+  background: linear-gradient(90deg, #8c9b7b60 0 26%, transparent 26%) 4px 3px / 55% 2px no-repeat,
+    linear-gradient(to top, #14261e60 3px, transparent 3px), var(--hill);
+}
+.akari-grid .akari-cell.black.satisfied { background-color: #356046; color: #e3f4c9; }
+.akari-grid .akari-cell.black:empty::before {
+  content: ''; width: 72%; height: 72%; image-rendering: pixelated;
+  background: url('/assets/sokoban-tiles.webp') 0 center / 400% 100% no-repeat;
+}
+.akari-grid .akari-cell.lit {
+  color: var(--lit-ink);
+  background: linear-gradient(90deg, #ffe8a14a 0 50%, transparent 50%) 3px 3px / 12px 2px no-repeat, var(--lit);
+}
+.akari-grid .akari-cell.light {
+  background: #f1bf62; box-shadow: inset 0 0 0 2px #b08843;
+}
+.akari-grid .akari-cell.conflict {
+  background: var(--bad-tile); box-shadow: inset 0 0 0 3px var(--danger);
+}
+.akari-grid .akari-cell.marked { color: var(--forest-ink); }
+.akari-cell .akari-bulb { width: 69%; height: 69%; stroke: none; }
+
+/* 数墙 · grass, sand and rippling sea */
+.nurikabe-grid { padding: 5px; gap: 1px; background: var(--forest-seam); }
+.nurikabe-grid .nurikabe-cell {
+  font-family: var(--mono);
+  color: var(--forest-ink); border-radius: 1px; background: var(--forest-paper);
+}
+.nurikabe-grid .nurikabe-cell.sea {
+  background: #4d919f url('/assets/puzzle-ripples.webp') left top / 68px 42px repeat;
+  image-rendering: pixelated;
+}
+.nurikabe-grid .nurikabe-cell.sea:nth-child(3n) { background-position: 35% 78%; }
+.nurikabe-grid .nurikabe-cell.sea.stray { background-color: #839da0; }
+[data-theme="dark"] .nurikabe-grid .nurikabe-cell.sea { background-color: #427887; }
+[data-theme="dark"] .nurikabe-grid .nurikabe-cell.sea.stray { background-color: #445b63; }
+.nurikabe-grid .nurikabe-cell.island, .nurikabe-grid .nurikabe-cell.clue {
+  position: relative;
+  background: linear-gradient(0deg, var(--bank) 0 8%, transparent 8%), var(--shore);
+  box-shadow: inset 0 2px #e7efb14a;
+}
+.nurikabe-grid .nurikabe-cell.island:not(.clue)::after {
+  content: ''; position: absolute; bottom: 13%; left: 10%; width: 30%; height: 30%;
+  background: url('/assets/sokoban-tiles.webp') 0 center / 400% 100% no-repeat;
+  image-rendering: pixelated; pointer-events: none;
+}
+.nurikabe-grid .nurikabe-cell.clue {
+  background: linear-gradient(0deg, var(--bank) 0 9%, transparent 9%), var(--pebble);
+  box-shadow: inset 0 0 0 2px var(--bank-edge);
+}
+.nurikabe-grid .nurikabe-cell.complete { box-shadow: inset 0 0 0 2px var(--success); background-color: var(--good-tile); }
+.nurikabe-grid .nurikabe-cell.overfull, .nurikabe-grid .nurikabe-cell.blocked { box-shadow: inset 0 0 0 3px var(--danger); }
+
+/* 聪明格 · carved arithmetic cages with a small label in each corner */
+.kenken-grid {
+  padding: 7px;
+  border-color: var(--wood);
+  background: repeating-linear-gradient(0deg, #895f4130 0 1px, transparent 1px 4px), var(--timber-light);
+}
+.kenken-grid .kenken-cell {
+  font-family: var(--mono); line-height: 1;
+  background: var(--forest-raised); border-color: var(--forest-seam); color: var(--forest-ink);
+}
+.kenken-grid .cage-top { border-top-color: var(--wood); }
+.kenken-grid .cage-right { border-right-color: var(--wood); }
+.kenken-grid .cage-bottom { border-bottom-color: var(--wood); }
+.kenken-grid .cage-left { border-left-color: var(--wood); }
+.kenken-grid .cage-label {
+  top: 1px; left: 1px; padding: 2px 3px;
+  color: var(--forest-ink); background: var(--forest-paper);
+  border-bottom: 1px solid var(--forest-seam); line-height: 1;
+}
+.kenken-grid .kenken-value { margin-top: .16em; }
+.kenken-grid .kenken-cell.selected { background: var(--connected-paper); box-shadow: inset 0 0 0 2px var(--connected-line); }
+.kenken-grid .kenken-cell.cage-ok:not(.selected) { background: var(--good-tile); }
+.kenken-grid .kenken-cell.cage-ok .cage-label { background: var(--good-tile); color: var(--forest-ink); }
+.kenken-grid .kenken-cell.dup { background: var(--bad-tile); }
+.kenken-grid .kenken-cell.dup .kenken-value { color: var(--danger); }
+@media (hover: hover) {
+  :is(.netwalk-grid, .akari-grid, .nurikabe-grid, .kenken-grid) button:hover { filter: brightness(.95); }
+  [data-theme="dark"] :is(.netwalk-grid, .akari-grid, .nurikabe-grid, .kenken-grid) button:hover { filter: brightness(1.15); }
+}

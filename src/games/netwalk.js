@@ -9,18 +9,19 @@ import { rotateMask, generateNetwalk, checkNetwalk, NETWALK_DIRECTIONS } from '.
 export { rotateMask, generateNetwalk, checkNetwalk };
 
 function cellSvg(mask, danglingMask) {
-  const stubs = [
-    { bit: 1, line: 'M5 5 V0.6' },
-    { bit: 2, line: 'M5 5 H9.4' },
-    { bit: 4, line: 'M5 5 V9.4' },
-    { bit: 8, line: 'M5 5 H0.6' }
+  const arms = [
+    { bit: 1, line: 'M5 5V0', band: 'M3.3 1.15h3.4' },
+    { bit: 2, line: 'M5 5h5', band: 'M8.85 3.3v3.4' },
+    { bit: 4, line: 'M5 5v5', band: 'M3.3 8.85h3.4' },
+    { bit: 8, line: 'M5 5H0', band: 'M1.15 3.3v3.4' }
   ];
-  // 悬空的管口画成红色虚线，一眼看出哪里没接上
-  const paths = stubs
-    .filter(({ bit }) => mask & bit)
-    .map(({ bit, line }) => `<path d="${line}"${danglingMask & bit ? ' class="dangling"' : ''}/>`)
-    .join('');
-  return `<svg viewBox="0 0 10 10" aria-hidden="true">${paths}<circle cx="5" cy="5" r="1.15"/></svg>`;
+  const active = arms.filter(arm => mask & arm.bit);
+  const channels = active.map(({ bit, line, band }) => `<path d="${band}" class="pipe-band"/><path d="${line}" class="pipe-flow${danglingMask & bit ? ' dangling' : ''}"/>`).join('');
+  return `<svg viewBox="0 0 10 10" aria-hidden="true">
+    <path d="${active.map(arm => arm.line).join('')}" class="pipe-casing"/>
+    ${channels}<rect x="3.6" y="3.6" width="2.8" height="2.8" class="pipe-hub"/>
+    <rect x="4.5" y="4.5" width="1" height="1" class="pipe-rivet"/>
+  </svg>`;
 }
 
 const PRESETS = [5, 7];
@@ -154,7 +155,7 @@ export default {
     ctx = context;
     controller = new AbortController();
     const options = { signal: controller.signal };
-    ctx.els.controlPanel.innerHTML = `<div class="eyebrow"><span></span> NETWORK PUZZLE</div><h1>旋转拼接，<br><em>接通整张管网。</em></h1><div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${PRESETS.map((v) => `<button type="button" role="radio" aria-checked="${n === v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div><div class="tile-score"><span>已接通</span><strong id="netwalkLinked" aria-live="polite">0 / 0</strong></div><div class="tile-score"><span>旋转次数</span><strong id="netwalkMoves" aria-live="polite">0</strong></div><button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>蓝色是已接通的管网，红色虚线是悬空的管口。</strong><br>灰色管道还没入网，全部变蓝即胜利。</p></div>`;
+    ctx.els.controlPanel.innerHTML = `<div class="field-group"><div class="field-label"><span>棋盘规格</span></div><div class="segmented" role="radiogroup" aria-label="棋盘规格">${PRESETS.map((v) => `<button type="button" role="radio" aria-checked="${n === v}" data-size="${v}">${v} × ${v}</button>`).join('')}</div></div><div class="tile-score"><span>已接通</span><strong id="netwalkLinked" aria-live="polite">0 / 0</strong></div><div class="tile-score"><span>旋转次数</span><strong id="netwalkMoves" aria-live="polite">0</strong></div><button type="button" class="primary-button" data-action="new">↻ 生成新题目</button><div class="mini-guide"><span class="guide-icon">✦</span><p><strong>蓝色是已接通的管网，红色虚线是悬空的管口。</strong><br>灰色管道还没入网，全部变蓝即胜利。</p></div>`;
     ctx.els.gameRoot.innerHTML = '<div class="netwalk-grid" role="group" aria-label="管道棋盘"></div>';
     ctx.els.boardToolbar.innerHTML = '<div class="board-actions"><button type="button" class="secondary-button" data-action="new">↻ 重新打乱</button></div>';
     ctx.els.desktopTip.textContent = '点击格子顺时针旋转 · 所有管口对接且全网连通即通关';

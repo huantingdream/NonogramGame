@@ -7,6 +7,8 @@ import { buildApp } from '../server/app.js';
 test('production static handler serves HTML/assets with CSP and does not expose source or secrets',async t=>{
  const root=await mkdtemp(join(tmpdir(),'gejian-http-'));
  await mkdir(join(root,'assets'));await writeFile(join(root,'index.html'),'<!doctype html><div id="root"></div>');await writeFile(join(root,'assets/index-abcdefgh.js'),'console.log("ok")');
+ await mkdir(join(root, 'jianghu'));
+ await writeFile(join(root, 'jianghu', 'index.html'), '<!doctype html><title>江湖行记</title>');
  const app=await buildApp({pool:{query:async()=>[]},secure:true,staticRoot:root});
  t.after(async()=>{await app.close();await rm(root,{recursive:true,force:true});});
  for(const method of ['GET','HEAD']){
@@ -14,6 +16,10 @@ test('production static handler serves HTML/assets with CSP and does not expose 
   assert.equal(response.statusCode,200);assert.match(response.headers['content-type'],/text\/html/);assert.equal(response.headers['cache-control'],'no-cache');assert.match(response.headers['content-security-policy'],/script-src 'self'/);
  }
  assert.match((await app.inject({url:'/assets/index-abcdefgh.js'})).headers['cache-control'],/immutable/);
+ const redirect = await app.inject('/jianghu');
+ assert.equal(redirect.statusCode, 302);
+ assert.equal(redirect.headers.location, '/jianghu/');
+ assert.match((await app.inject(redirect.headers.location)).body, /江湖行记/);
  for(const url of ['/.env','/server/app.js','/private/hash-config.json','/../package.json'])assert.equal((await app.inject({url})).statusCode,404);
  assert.equal((await app.inject({url:'/api/health'})).json().status,'ok');
 });

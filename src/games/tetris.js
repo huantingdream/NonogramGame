@@ -11,8 +11,10 @@ const repeatable = action => ['left', 'right', 'down'].includes(action);
 const blocked = () => document.hidden || !!document.querySelector('dialog[open]');
 
 function preview(type) {
-  if (!type) return '<span class="tetris-empty">—</span>';
-  return `<div class="tetris-preview" style="--piece-size:${SHAPES[type].length}" aria-label="${type} 形方块">${SHAPES[type].flat().map(value => `<i class="tetris-cell"${value ? ` data-piece="${type}"` : ''}></i>`).join('')}</div>`;
+  if (!type) return '<span class="tetris-empty" aria-label="暂存为空">—</span>';
+  // Rotation matrices have empty padding. Centre the visible shape in each pocket.
+  const rows = SHAPES[type].filter(row => row.some(Boolean));
+  return `<div class="tetris-pocket"><div class="tetris-preview" style="--piece-size:${rows[0].length}; --piece-rows:${rows.length}" role="img" aria-label="${type} 形方块">${rows.flat().map(value => `<i class="tetris-cell"${value ? ` data-piece="${type}"` : ''}></i>`).join('')}</div></div>`;
 }
 function render() {
   const view = state.board.flat().map(type => ({ type, kind: type ? 'locked' : '' }));
@@ -108,8 +110,7 @@ export default {
   getScoreFilter: () => ({ size: 200, difficulty: 'normal' }), newGame,
   mount(context) {
     ctx = context; controller = new AbortController(); const options = { signal: controller.signal };
-    ctx.els.controlPanel.innerHTML = `<div class="eyebrow"><span></span> FALLING BLOCKS</div><h1>让每一块，<br><em>恰好归位。</em></h1>
-      <div class="tile-score"><span>本局得分</span><strong id="tetrisScore">0</strong></div>
+    ctx.els.controlPanel.innerHTML = `<div class="tile-score"><span>本局得分</span><strong id="tetrisScore">0</strong></div>
       <div class="tetris-stats"><div><span>已消除</span><strong id="tetrisLines">0</strong><small>行</small></div><div><span>当前等级</span><strong id="tetrisLevel">1</strong><small>级</small></div></div>
       <button type="button" class="primary-button" id="tetrisNew">↻ 开始新一局</button>
       <div class="mini-guide"><span class="guide-icon">✦</span><p><strong>留出空间，从容落下。</strong><br>试着一次消除四行。</p></div>`;

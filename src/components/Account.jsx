@@ -1,3 +1,4 @@
+import { ArcadeIcon } from './ArcadeIcon.jsx';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getApi, getCurrentUser, onAuthChange, displayNameForUser } from '../core/api.js';
 import { bindAuthModal, openAuthModal } from '../core/account.js';
@@ -6,7 +7,7 @@ import { Modal } from './Modal.jsx';
 export function useUser() { return useSyncExternalStore(onAuthChange, getCurrentUser); }
 export function AccountButton() {
   const user = useUser();
-  return <button className={`topbar-button account-button ${user ? 'is-signed-in' : ''}`} id="accountButton" onClick={() => openAuthModal()}><span className="account-dot" aria-hidden="true"/><span id="accountButtonLabel">{user ? displayNameForUser(user) : '登录'}</span></button>;
+  return <button className={`topbar-button account-button ${user ? 'is-signed-in' : ''}`} id="accountButton" onClick={() => openAuthModal()}><ArcadeIcon name="player"/><span id="accountButtonLabel">{user ? displayNameForUser(user) : '登录'}</span></button>;
 }
 export function Account() {
   const user = useUser();
@@ -21,8 +22,13 @@ export function Account() {
     const data = Object.fromEntries(new FormData(form));
     setBusy(true); setMessage(registering ? '正在创建账号…' : '正在登录…');
     try {
-      await getApi()[registering ? 'register' : 'login'](data);
-      form.reset(); setOpen(false); setMessage(''); showToast(registering ? '账号创建成功' : '登录成功');
+      const account = await getApi()[registering ? 'register' : 'login'](data);
+      let notice = registering ? '账号创建成功' : '登录成功';
+      try {
+        const { importGuestSave } = await import('../jianghu/storage.js');
+        await importGuestSave(account.uid);
+      } catch { notice += '。江湖游客档保留在本机，进入江湖时会重试同步。'; }
+      form.reset(); setOpen(false); setMessage(''); showToast(notice);
       const callback = afterLogin.current; afterLogin.current = null; callback?.();
     } catch (error) { setMessage(error.message); } finally { setBusy(false); }
   }

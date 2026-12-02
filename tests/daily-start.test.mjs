@@ -4,57 +4,64 @@ import { randomSeed, setNextSeed } from '../src/core/utils.js';
 
 let serial = 0;
 async function setup(t, onSelect) {
-  const element = { addEventListener() {}, classList: { add() {}, remove() {} } };
+  const toasts = [];
+  const element = { addEventListener() {} };
+  const toast = {
+    set textContent(message) { toasts.push(message); },
+    classList: { add() {}, remove() {} }
+  };
   for (const [key, value] of Object.entries({
     window: { matchMedia: () => ({ matches: true, addEventListener() {} }), setTimeout: () => 0, clearTimeout() {} },
-    document: { querySelector: () => element, querySelectorAll: () => [] },
-    setTimeout: () => 0, clearTimeout() {}
+    document: { querySelector: selector => selector === '#toast' ? toast : element, querySelectorAll: () => [] }
   })) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
-  const calls = [];
-  const games = ['netwalk', 'kenken'].map(id => ({
-    id, name: id,
-    configure: config => calls.push({ id, config }),
-    newGame: () => calls.push({ id, seed: randomSeed() })
-  }));
+  const games = ['netwalk', 'kenken'].map(id => ({ id, name: id }));
   const daily = await import(`../src/core/daily.js?test=${++serial}`);
   daily.initDaily({ games, onSelect });
-  return { daily, calls };
+  return { daily, toasts };
 }
 
-test('daily waits for game mounting before configuring or consuming its seed', async t => {
+test('daily supplies dated challenge options to the runtime and announces the finished switch', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 3, 8, 12).valueOf() });
   let finishMount;
-  const { daily, calls } = await setup(t, () => new Promise(resolve => { finishMount = resolve; }));
+  const calls = [];
+  const { daily, toasts } = await setup(t, (...args) => {
+    calls.push(args);
+    return new Promise(resolve => { finishMount = resolve; });
+  });
   setNextSeed(123);
   const pending = daily.startDaily('netwalk');
-  assert.deepEqual(calls, [], 'unmounted game must not be accessed');
-  assert.equal(randomSeed(), 123, 'pending challenge must not leak its seed into the previous game');
+  assert.deepEqual(calls, [['netwalk', {
+    size: 507, difficulty: 'normal', seed: daily.dailySeed('2026-04-08', 'netwalk', 507, 'normal')
+  }]]);
+  assert.deepEqual(toasts, []);
+  assert.equal(randomSeed(), 123, 'pending daily selection must preserve the queued seed');
+  setNextSeed(456);
   finishMount(true);
   await pending;
-  assert.deepEqual(calls, [
-    { id: 'netwalk', config: { size: 507, difficulty: 'normal' } },
-    { id: 'netwalk', seed: daily.dailySeed(daily.todayKey(), 'netwalk', 507, 'normal') }
-  ]);
+  assert.equal(randomSeed(), 456, 'finishing daily selection must preserve the queued seed');
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0], /netwalk/);
 });
 
-test('superseded mounting does not restart a game after the player switched away', async t => {
-  const { daily, calls } = await setup(t, async () => false);
+test('cancelled daily mounting does not announce the challenge', async t => {
+  const { daily, toasts } = await setup(t, async () => false);
   await daily.startDaily('netwalk');
-  assert.deepEqual(calls, []);
+  assert.deepEqual(toasts, []);
 });
 
-test('overlapping daily requests only start the most recently requested challenge', async t => {
+test('overlapping daily selections only announce the latest challenge', async t => {
   const ready = {};
-  const { daily, calls } = await setup(t, id => new Promise(resolve => { ready[id] = resolve; }));
+  const { daily, toasts } = await setup(t, id => new Promise(resolve => { ready[id] = resolve; }));
   const first = daily.startDaily('netwalk');
   const second = daily.startDaily('kenken');
   ready.kenken(true);
   await second;
   ready.netwalk(true);
   await first;
-  assert.equal(calls.length, 2);
-  assert.ok(calls.every(call => call.id === 'kenken'));
+  assert.equal(toasts.length, 1);
+  assert.match(toasts[0], /kenken/);
 });

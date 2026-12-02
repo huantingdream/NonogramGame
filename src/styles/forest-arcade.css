@@ -1,0 +1,219 @@
+/* Orchard landscape stays outside the bin so that small fruit stand out. */
+.board-stage:has(.wm-crate) {
+  position: relative; isolation: isolate; padding: 16px 0 18px;
+  border-color: #a8b79a; background: #c2d4aa;
+}
+.board-stage:has(.wm-crate)::before, .board-stage:has(.wm-crate)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  background: url('/assets/orchard-terrace.webp') left center / auto 100% no-repeat;
+  image-rendering: pixelated;
+}
+.board-stage:has(.wm-crate)::after {
+  background-position: right center;
+  mask-image: linear-gradient(90deg, transparent 32%, #000 68%);
+}
+[data-theme="dark"] .board-stage:has(.wm-crate) { border-color: #44594b; background: #142c26; }
+[data-theme="dark"] .board-stage:has(.wm-crate)::before,
+[data-theme="dark"] .board-stage:has(.wm-crate)::after { filter: saturate(.52) brightness(.46); }
+.board-scroll:has(.wm-crate) { max-height: none; padding: 3px 4px 8px; overflow: visible; }
+
+.wm-crate {
+  --wm-rim: #6d573e; --wm-wood: #b99b67; --wm-edge: #e8cd91;
+  --wm-liner: #f8f0d6; --wm-seam: #b8985716; --wm-limit: #93664b;
+  width: min(345px, max(250px, 40svh), calc(100cqw - 24px)); margin: auto; overflow: hidden;
+  border: 3px solid var(--wm-rim); border-radius: 8px 8px 5px 5px;
+  background: var(--wm-wood); box-shadow: 0 3px 0 #584e36, 0 8px 16px #25362342;
+}
+[data-theme="dark"] .wm-crate {
+  --wm-rim: #62563f; --wm-wood: #887852; --wm-edge: #ac9866;
+  --wm-liner: #2d4134; --wm-seam: #a9b7930c; --wm-limit: #e0ab87;
+}
+.wm-ledger {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px;
+  color: #fff4cb; background: #324e3f; border-bottom: 3px solid var(--wm-rim);
+  box-shadow: inset 0 1px #729079;
+}
+.wm-points, .wm-coming, #wmNext { display: flex; align-items: center; gap: 8px; }
+.wm-points > span, .wm-coming > span { color: #d6dfc3; font-size: .72rem; font-weight: 650; white-space: nowrap; }
+#wmScore { font: 750 1.35rem/1 var(--mono); font-variant-numeric: tabular-nums; }
+#wmNext { min-width: 4.5em; justify-content: center; padding: 1px 6px 1px 2px; border-radius: 5px; background: #f1edd2; color: #344c38; gap: 3px; font-size: .82rem; }
+#wmNext canvas { display: block; width: 27px; height: 27px; image-rendering: pixelated; }
+
+.watermelon-stage { position: relative; background-color: var(--wm-liner); }
+.watermelon-stage::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(0deg, var(--wm-rim) 0 1px, var(--wm-wood) 1px 1.25%, var(--wm-edge) 1.25% 1.73%, transparent 1.73%),
+    linear-gradient(90deg, var(--wm-edge) 0 .8%, var(--wm-wood) .8% 2.2%, var(--wm-rim) 2.2% 2.5%, transparent 2.5% 97.5%, var(--wm-rim) 97.5% 97.8%, var(--wm-wood) 97.8% 99.2%, var(--wm-edge) 99.2%),
+    repeating-linear-gradient(0deg, transparent 0 calc(20% - 1px), var(--wm-seam) calc(20% - 1px) 20%);
+}
+#wmCanvas { position: relative; display: block; width: 100%; height: auto; aspect-ratio: 400 / 580; touch-action: none; user-select: none; cursor: crosshair; }
+#wmCanvas:focus-visible { outline-offset: -4px; }
+.wm-limit {
+  position: absolute; left: 2.5%; right: 2.5%; height: 0; pointer-events: none;
+  border-top: 1px dashed var(--wm-limit); color: var(--wm-limit);
+}
+.wm-limit > span {
+  position: absolute; left: 3px; bottom: 2px; padding: 1px 5px; border-radius: 3px;
+  background: var(--wm-liner); font: 650 11px/1.4 system-ui, sans-serif; letter-spacing: .05em;
+}
+.wm-limit.is-warning { border-top: 2px dashed #ba523c; }
+.wm-limit.is-warning > span { color: #fff5df; background: #9b3e30; font-size: 12px; }
+
+.wm-almanac { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--soft-line); }
+.wm-almanac h3 { margin: 0; font-size: .93rem; color: var(--ink); }
+.wm-almanac p { margin: 4px 0 10px; color: var(--muted); font-size: .77rem; line-height: 1.55; }
+.wm-chain { list-style: none; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; padding: 0; margin: 0; }
+.wm-chain li { display: grid; place-items: center; align-content: center; gap: 4px; min-height: 56px; border-radius: 6px; background: var(--paper); font-size: .72rem; color: var(--ink); }
+.wm-chain li:last-child { background: var(--blue-soft); font-weight: 700; }
+.wm-first-drop {
+  position: absolute; top: 51%; left: 50%; transform: translate(-50%, -50%);
+  display: grid; justify-items: center; gap: 6px; pointer-events: none; white-space: nowrap;
+  padding: 9px 14px; border-radius: 7px; background: var(--wm-liner); color: #687453;
+  font-size: .75rem; font-weight: 650;
+}
+[data-theme="dark"] .wm-first-drop { color: #c5cfb0; }
+.wm-example { display: flex; align-items: center; gap: 5px; }
+.wm-example b { font-weight: 600; }
+.wm-example .wm-fruit-icon { width: 19px; height: 19px; }
+.wm-example .wm-fruit-icon:last-child { width: 24px; height: 24px; }
+.wm-fruit-icon { display: block; width: 27px; height: 27px; background: url('/assets/orchard-harvest.webp') 0 center / 1100% 100% no-repeat; image-rendering: pixelated; }
+@media (max-width: 780px) {
+  .wm-crate { width: min(315px, max(245px, 43svh), calc(100cqw - 34px)); }
+}
+@media (max-width: 620px) {
+  .board-stage:has(.wm-crate) { padding-block: 15px 8px; }
+  .wm-ledger { padding: 5px 9px; }
+  .wm-chain { grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
+  .wm-chain li { min-height: 49px; }
+}
+
+/* A moss-green cabinet, with bright cartridge colours against a recessed screen. */
+.tetris-stage {
+  --tetris-glass: #263d35;
+  --tetris-line: #314940;
+  --tetris-lcd: #c7d4a8;
+  --tetris-bezel: #71916d;
+  --tetris-recess: #283e34;
+  grid-template-columns: minmax(0, 280px) 88px;
+  gap: 10px;
+  width: min(400px, 100cqw);
+  padding: 9px 8px 11px;
+  border: 2px solid var(--forest-rim);
+  border-radius: 3px;
+  background: var(--tetris-bezel);
+  box-shadow: inset 2px 2px #a8ba89, inset -2px -3px #536f53, 0 3px 0 var(--forest-shadow);
+}
+[data-theme="dark"] .tetris-stage { --tetris-bezel: #577358; --tetris-glass: #1d332c; --tetris-line: #293f35; }
+.tetris-well {
+  padding: 3px;
+  border: 2px solid var(--tetris-recess);
+  border-radius: 1px;
+  background: var(--tetris-glass);
+  box-shadow: 1px 1px #a9bd8d, -1px -1px #465e48;
+}
+.tetris-grid {
+  background: var(--tetris-line);
+  box-shadow: inset 0 0 0 1px var(--tetris-line);
+}
+.tetris-grid:focus-visible { outline: 2px solid #eadb92; }
+.tetris-cell { border-radius: 0; background: var(--tetris-glass); }
+.tetris-cell[data-piece="I"] { --block: #65c1c3; }
+.tetris-cell[data-piece="O"] { --block: #f1ce6b; }
+.tetris-cell[data-piece="T"] { --block: #ba94d0; }
+.tetris-cell[data-piece="S"] { --block: #91c974; }
+.tetris-cell[data-piece="Z"] { --block: #e8898a; }
+.tetris-cell[data-piece="J"] { --block: #84a3d9; }
+.tetris-cell[data-piece="L"] { --block: #e9a671; }
+.tetris-cell[data-piece]:not([data-piece=""]) {
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--block) 47%, #283d36);
+  background: var(--block);
+  box-shadow: inset 2px 2px color-mix(in srgb, var(--block) 57%, #fff7d6),
+              inset -2px -2px color-mix(in srgb, var(--block) 60%, #354334);
+}
+.tetris-grid .tetris-cell:is([data-kind="active"], [data-kind="locked"])::after {
+  content: "";
+  position: absolute;
+  inset: 23%;
+  border: 1px solid color-mix(in srgb, var(--block) 78%, #354334);
+  border-bottom-color: color-mix(in srgb, var(--block) 68%, #ffefcc);
+  border-right-color: color-mix(in srgb, var(--block) 68%, #ffefcc);
+}
+.tetris-grid .tetris-cell[data-kind="ghost"] {
+  border: 1px dashed color-mix(in srgb, var(--block) 65%, #dfebbf) !important;
+  background: color-mix(in srgb, var(--block) 12%, var(--tetris-glass)) !important;
+}
+.tetris-overlay {
+  inset: 50% 8px auto;
+  transform: translateY(-50%);
+  gap: 6px;
+  padding: 16px 8px;
+  border: 2px solid #a6b99a;
+  border-radius: 2px;
+  background: #233e35;
+  box-shadow: inset 0 0 0 2px #3c584a, 0 4px 0 #192f27;
+  backdrop-filter: none;
+}
+.tetris-overlay strong { color: #fff0c9; font-size: clamp(1rem, 3vw, 1.3rem); }
+.tetris-overlay p { margin: 0; color: #cadaaf; }
+.tetris-overlay .primary-button {
+  margin: 6px 0 0;
+  min-width: min(112px, 100%);
+  max-width: 100%;
+  min-height: 40px;
+  color: #294531;
+  background: #d3e3a6;
+  border: 1px solid #b1c794;
+  border-radius: 3px;
+  box-shadow: 0 2px 0 #849975;
+}
+.tetris-sidebar section {
+  padding: 7px 5px 5px;
+  margin: 0 0 9px;
+  border: 1px solid #425e49;
+  border-radius: 2px;
+  background: #c4d3a8;
+  box-shadow: inset 1px 1px #e3eaca, 1px 2px #536e54;
+}
+.tetris-sidebar h3 {
+  margin: 0 0 5px;
+  color: #334e3a;
+  font-size: .73rem;
+  text-align: center;
+}
+.tetris-sidebar h3 kbd { margin-left: 1px; font: 650 .62rem/1 var(--mono); opacity: 1; }
+.tetris-pocket, .tetris-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 42px;
+  padding: 3px;
+  box-sizing: border-box;
+  background: var(--tetris-glass);
+}
+.tetris-pocket + .tetris-pocket { border-top: 2px solid #577154; }
+.tetris-empty { color: var(--tetris-lcd); }
+.tetris-preview, .tetris-preview:last-child {
+  grid-template-rows: repeat(var(--piece-rows), 1fr);
+  gap: 1px;
+  width: min(100%, calc(var(--piece-size) * 12px));
+  aspect-ratio: var(--piece-size) / var(--piece-rows);
+  margin: 0;
+}
+.tetris-preview .tetris-cell[data-piece] { box-shadow: inset 1px 1px #ffffff70, inset -1px -1px #263c364d; }
+#tetrisHold { min-height: 0; }
+#tetrisHold.used { opacity: .72; }
+#tetrisFeedback { margin: 0; color: #142f23; font-size: .77rem; font-weight: 730; }
+[data-theme="dark"] #tetrisFeedback { color: #eff4d2; }
+@media (max-width: 620px) {
+  .tetris-stage {
+    grid-template-columns: minmax(0, 1fr) 61px;
+    gap: 6px;
+    width: min(340px, 100cqw, calc(24dvh + 84px));
+    padding: 5px 5px 7px;
+  }
+  .tetris-sidebar section { padding: 5px 3px 3px; }
+  .tetris-overlay { inset-inline: 3px; padding: 10px 5px; }
+  .tetris-pocket, .tetris-empty { min-height: 35px; }
+}
