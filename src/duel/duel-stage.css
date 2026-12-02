@@ -1,0 +1,319 @@
+.duel-stage {
+  --duel-ground: 20%;
+  --duel-actor-size: clamp(124px, 25cqw, 265px);
+  --duel-warm: #ffb456;
+  --duel-cool: #9bb9f3;
+  --duel-closeup-scale: 1.24;
+  --duel-round-min: 54px;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 310px;
+  aspect-ratio: 2.23;
+  overflow: hidden;
+  border: 1px solid #74614b;
+  border-radius: 14px;
+  background: #172330;
+  color: #fff1cc;
+  box-shadow: 0 12px 34px #09111d62, inset 0 0 25px #1219238e;
+}
+
+.duel-stage-placeholder {
+  width: 100%;
+  min-height: 310px;
+  aspect-ratio: 2.23;
+}
+
+.duel-stage__camera, .duel-stage__background, .duel-stage__world, .duel-stage__hud {
+  position: absolute;
+  inset: 0;
+}
+
+.duel-stage__three {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.duel-stage__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.duel-stage__three::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #09101bd9, transparent 28%, transparent 76%, #09101b9c),
+    radial-gradient(ellipse at center, transparent 57%, #0710195c);
+  content: '';
+}
+
+.duel-stage[data-renderer='three'] .duel-stage__camera { visibility: hidden; }
+.duel-stage[data-renderer='three'] .duel-stage__three { visibility: visible; }
+.duel-stage__three .duel-stage__damage { bottom: auto; top: var(--damage-y); }
+.duel-stage__three .duel-stage__damage:not([style]) { visibility: hidden; }
+
+.duel-stage__camera {
+  z-index: 0;
+  transform: scale(1);
+  transform-origin: var(--camera-focus-x, 50%) 58%;
+  transition: transform .36s cubic-bezier(.22,.67,.29,1);
+  pointer-events: none;
+}
+.duel-stage[data-closeup='true'] .duel-stage__camera {
+  transform: scale(var(--duel-closeup-scale));
+  transition-duration: .18s;
+}
+
+.duel-stage__background {
+  background: linear-gradient(180deg,#0b1725e8 0%,#101c2b77 21%,transparent 45%,transparent 68%,#0a141fcf 100%),
+    url('/assets/duel/courtyard.webp') 50% 66% / cover no-repeat;
+}
+
+.duel-stage__background::after {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 49%,transparent 40%,#090f1c57 100%);
+  content: '';
+}
+
+.duel-stage__hud {
+  z-index: 4;
+  bottom: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(46%, max(var(--duel-round-min), var(--round-width, 0px))) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(10px, 2.2vw, 26px);
+  padding: 15px 20px 18px;
+}
+
+.duel-stage__gauge { --gauge-color: var(--duel-warm); min-width: 0; }
+.duel-stage__gauge[data-side='right'] { --gauge-color: var(--duel-cool); grid-column: 3; text-align: right; }
+.duel-stage__gauge-title { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; margin-bottom: 5px; }
+.duel-stage__gauge-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.duel-stage__gauge-name > strong { overflow: hidden; color: #fff2d4; font-size: clamp(.8rem, 2.1cqw, 1.04rem); text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 2px 4px #111622; }
+.duel-stage__gauge-name > small { flex: none; color: var(--gauge-color); }
+.duel-stage__gauge-title > span { flex: none; color: #fff0d2; font-size: .87rem; font-variant-numeric: tabular-nums; }
+.duel-stage__gauge-title > span > small { color: #dfd2b9; }
+.duel-stage__gauge-title small, .duel-stage__gauge-title .duel-stage__hidden-label { font-size: .66rem; }
+.duel-stage__gauge[data-side='right'] :is(.duel-stage__gauge-title, .duel-stage__gauge-name) { flex-direction: row-reverse; }
+.duel-stage__life { display: flex; height: 10px; overflow: hidden; border: 1px solid #f6db9c96; border-radius: 3px; background: #172031e6; box-shadow: 0 2px 4px #060b1499; }
+.duel-stage__life > span { height: 100%; background: linear-gradient(180deg,#fff8ee66,transparent 55%), var(--gauge-color); transition: width .26s cubic-bezier(.22,.8,.29,1); }
+.duel-stage__gauge[data-side='right'] .duel-stage__life { justify-content: flex-end; border-color: #c7d8f789; }
+.duel-stage__gauge .duel-stage__life--veiled { border-style: dashed; opacity: .55; }
+.duel-stage__energy { display: flex; align-items: center; gap: 5px; margin-top: 8px; color: #f1e5ca; font-size: .67rem; line-height: 1; }
+.duel-stage__energy > i { display: block; width: 7px; height: 7px; border: 1px solid #d6dceb9e; transform: rotate(45deg); }
+.duel-stage__energy > i[data-filled='true'] { border-color: var(--gauge-color); background: var(--gauge-color); box-shadow: 0 0 7px var(--gauge-color); }
+.duel-stage__gauge[data-side='right'] .duel-stage__energy { flex-direction: row-reverse; }
+.duel-stage__round { grid-area: 1 / 2; display: grid; min-width: 0; justify-items: center; align-content: center; height: 47px; padding-inline: 3px; overflow: hidden; border: 1px solid #8b745299; border-radius: 6px; background: #132031cc; color: #f5ddb2; text-align: center; }
+.duel-stage__round span { color: #d9c19a; font-size: .59rem; letter-spacing: .05em; }
+.duel-stage__round b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 1.3rem/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+
+.duel-stage__world {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.duel-stage__stance {
+  --fighter-color: var(--duel-warm);
+  --sprite-tint: hue-rotate(0deg);
+  position: absolute;
+  z-index: 1;
+  bottom: var(--duel-ground);
+  left: var(--fighter-x);
+  width: var(--duel-actor-size);
+  height: var(--duel-actor-size);
+  transform: translate(-50%, calc(17% + var(--fighter-y))) rotate(var(--fighter-tilt));
+  transform-origin: 50% 83%;
+  transition: left var(--beat-duration) cubic-bezier(.2,.63,.26,1), transform var(--beat-duration) cubic-bezier(.2,.63,.26,1);
+}
+
+.duel-stage__stance[data-fighter='right'] { --fighter-color: var(--duel-cool); }
+.duel-stage__stance[data-class='swordsman'] {
+  --atlas: url('/assets/duel/left.webp');
+  --motion-atlas: url('/assets/duel/motion-swordsman.webp');
+  --technique-atlas: url('/assets/duel/special-swordsman.webp');
+  --technique-motion-atlas: url('/assets/duel/special-motion-swordsman.webp');
+}
+.duel-stage__stance[data-class='staff'] {
+  --atlas: url('/assets/duel/right.webp');
+  --motion-atlas: url('/assets/duel/motion-staff.webp');
+  --technique-atlas: url('/assets/duel/special-staff.webp');
+  --technique-motion-atlas: url('/assets/duel/special-motion-staff.webp');
+}
+.duel-stage__stance[data-class='blade'] {
+  --atlas: url('/assets/duel/blade.webp');
+  --motion-atlas: url('/assets/duel/motion-blade.webp');
+  --technique-atlas: url('/assets/duel/special-blade.webp');
+  --technique-motion-atlas: url('/assets/duel/special-motion-blade.webp');
+}
+.duel-stage__stance[data-mirror-match='true'][data-fighter='right'] { --sprite-tint: hue-rotate(-18deg) saturate(.74) drop-shadow(0 0 5px #86a5eda6); }
+.duel-stage__stance:is([data-pose='attack'], [data-pose='heavy'], [data-pose='follow'], [data-pose='strikeStart'], [data-pose='strikeFollow'], [data-pose='heavyDrive'], [data-pose='heavyFinish'], [data-pose='specialStrike'], [data-pose='specialFollow'], [data-pose='specialConnect']) { z-index: 2; }
+.duel-stage__sprite { position: absolute; inset: 0; background: var(--atlas) var(--frame-x) var(--frame-y) / var(--atlas-width) var(--atlas-height) no-repeat; filter: var(--sprite-tint) drop-shadow(0 3px 2px #080e1cb3); }
+.duel-stage__stance[data-frame-atlas='motion'] .duel-stage__sprite { background-image: var(--motion-atlas); }
+.duel-stage__stance[data-frame-atlas='special'] .duel-stage__sprite { background-image: var(--technique-atlas); }
+.duel-stage__stance[data-frame-atlas='special-motion'] .duel-stage__sprite { background-image: var(--technique-motion-atlas); }
+.duel-stage__stance[data-mirrored='true'] .duel-stage__sprite { scale: -1 1; }
+.duel-stage__stance[data-pose='idleA'] .duel-stage__sprite { animation: duel-idle-frame 1.6s step-end infinite; }
+.duel-stage__stance[data-fighter='right'][data-pose='idleA'] .duel-stage__sprite { animation-delay: -.65s; }
+.duel-stage__stance:is([data-pose='hurt'], [data-pose='hurtBuckle']) .duel-stage__sprite { filter: var(--sprite-tint) brightness(1.18) drop-shadow(0 0 7px #e76d4466); }
+.duel-stage__stance[data-pose='down'] .duel-stage__sprite { filter: var(--sprite-tint) brightness(.77) drop-shadow(0 3px 2px #080e1cb3); }
+.duel-stage__silhouette { position: absolute; inset: 19% 22% 19%; display: grid; justify-items: center; align-content: end; padding-bottom: 22%; border: 1px dashed color-mix(in srgb, var(--fighter-color) 40%, transparent); border-bottom: 0; border-radius: 46% 46% 20% 20%; color: #f2dec1; background: radial-gradient(ellipse at 50% 98%, #111a27b5 10%, #151e2b7d 58%, transparent 100%); mask-image: linear-gradient(black 83%, transparent); }
+.duel-stage__silhouette > span { padding: .25em .33em .23em .45em; border: 1px solid #c4ae846b; border-radius: 3px; color: #e5d0ab; font: 600 clamp(.9rem, 3.5cqw, 1.5rem)/1 'Songti SC', 'Noto Serif SC', serif; }
+.duel-stage__shadow { position: absolute; top: 79%; left: 28%; width: 44%; height: 9%; border-radius: 50%; background: #0a1125a1; filter: blur(4px); }
+.duel-stage__aura { display: none; position: absolute; left: 19%; top: 31%; width: 62%; height: 56%; border-radius: 50%; background: radial-gradient(at 50% 85%,var(--fighter-color),transparent 62%); mix-blend-mode: screen; }
+.duel-stage__aura::after { position: absolute; inset: auto 10% 0; height: 45%; border: 1px solid var(--fighter-color); border-top-color: transparent; border-radius: 50%; box-shadow: 0 6px 20px color-mix(in srgb,var(--fighter-color) 50%,transparent); content: ''; }
+.duel-stage__stance[data-aura='true'] .duel-stage__aura { display: block; animation: duel-charge .82s ease-in-out infinite alternate; }
+.duel-stage__trail { display: none; position: absolute; left: -19%; top: 52%; width: 77%; height: 27%; background: linear-gradient(180deg, transparent 8%,#ddd3b333 9%,transparent 14%,transparent 37%,#dad1b45a 38%,transparent 42%,transparent 64%,#d2c9b455 65%,transparent 71%); transform: skewX(-15deg); mask-image: linear-gradient(90deg,transparent 7%,#000 88%); }
+.duel-stage__stance[data-fighter='right'] .duel-stage__trail { left: auto; right: -19%; transform: scaleX(-1) skewX(-15deg); }
+.duel-stage__stance[data-dash='true'] .duel-stage__trail { display: block; animation: duel-trail .23s ease-out both; }
+
+.duel-stage__effect {
+  --effect-ink: #ffe4a0;
+  --effect-angle: -28deg;
+  position: absolute;
+  z-index: 5;
+  bottom: calc(var(--duel-ground) + var(--duel-actor-size) * .41);
+  left: var(--impact-x);
+  width: 1px;
+  height: 1px;
+}
+.duel-stage__effect[data-direction='right'] { --effect-ink: #c9d9fb; --effect-angle: 27deg; }
+.duel-stage__effect[data-effect='guard'] { --effect-ink: #f8deb3; }
+.duel-stage__effect[data-effect='dodge'] { --effect-ink: #a9c7e7; }
+.duel-stage__effect[data-effect='interrupt'] { --effect-ink: #ffd28c; }
+.duel-stage__effect[data-direction='right'] .duel-stage__rupture { --rupture-ink: var(--duel-warm); }
+.duel-stage__rupture { --rupture-ink: var(--duel-cool); position: absolute; top: -37px; left: -44px; width: 88px; height: 74px; border: 2px dashed var(--rupture-ink); border-radius: 50%; box-shadow: inset 0 0 13px var(--rupture-ink),0 0 12px var(--rupture-ink); animation: duel-rupture .42s ease-out both; }
+.duel-stage__flash { position: absolute; top: -30px; left: -30px; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle,#fff9d6, var(--effect-ink) 20%,transparent 67%); mix-blend-mode: screen; animation: duel-flash .32s ease-out both; }
+.duel-stage__slash { position: absolute; top: -20px; left: -50px; width: 100px; height: 45px; border-bottom: 5px solid var(--effect-ink); border-radius: 43%; filter: drop-shadow(0 0 7px var(--effect-ink)); transform: rotate(var(--effect-angle)); animation: duel-slash .36s ease-out both; }
+.duel-stage__slash--second { display: none; }
+.duel-stage__effect[data-heavy='true'] .duel-stage__slash { top: -25px; left: -65px; width: 130px; height: 56px; border-width: 7px; }
+.duel-stage__effect[data-weapon='blade'][data-heavy='true'] .duel-stage__slash { left: -75px; width: 150px; }
+.duel-stage__effect[data-weapon='staff']:is([data-effect='hit'], [data-effect='interrupt']) .duel-stage__slash { border-radius: 29%; }
+.duel-stage__effect[data-effect='clash'] .duel-stage__slash--second { display: block; --effect-ink: #bed2ff; --effect-angle: 50deg; }
+.duel-stage__effect[data-effect='guard'] .duel-stage__slash { top: -27px; left: -12px; width: 24px; height: 62px; border: 2px solid var(--effect-ink); border-left-color: transparent; transform: rotate(12deg); }
+.duel-stage__effect[data-effect='dodge'] .duel-stage__flash, .duel-stage__effect[data-effect='dodge'] .duel-stage__spark { display: none; }
+.duel-stage__effect[data-effect='dodge'] .duel-stage__slash { border-width: 2px; }
+.duel-stage__effect[data-effect='parry'] { --effect-ink: #fff1c4; }
+.duel-stage__effect[data-effect='parry'][data-technique='swordsman'] .duel-stage__slash {
+  top: -36px; left: -12px; width: 25px; height: 72px; border: 2px solid var(--effect-ink); border-left-color: transparent; transform: rotate(-25deg);
+}
+.duel-stage__effect[data-effect='parry'][data-technique='swordsman'][data-direction='right'] .duel-stage__slash { transform: rotate(25deg); }
+.duel-stage__effect[data-effect='parry'][data-technique='staff'] { --effect-ink: #bfe6e6; }
+.duel-stage__effect[data-effect='parry'][data-technique='staff'] .duel-stage__slash {
+  top: -42px; left: -30px; width: 60px; height: 82px; border: 3px double var(--effect-ink); border-radius: 32% 48%; transform: rotate(18deg);
+}
+.duel-stage__effect[data-effect='counter'][data-technique='swordsman'] { --effect-ink: #fce7dd; }
+.duel-stage__effect[data-effect='counter'][data-technique='swordsman'] .duel-stage__slash {
+  top: -4px; left: -70px; width: 140px; height: 9px; border: 0; border-radius: 50%; background: linear-gradient(90deg, transparent, var(--effect-ink) 51%, #ffdfb1 65%, transparent 100%); transform: rotate(-14deg);
+}
+.duel-stage__effect[data-effect='counter'][data-technique='swordsman'][data-direction='right'] .duel-stage__slash { transform: rotate(14deg); }
+.duel-stage__effect[data-effect='counter'][data-technique='staff'] { --effect-ink: #bee8ec; bottom: calc(var(--duel-ground) + var(--duel-actor-size) * .28); }
+.duel-stage__effect[data-effect='counter'][data-technique='staff'] .duel-stage__slash {
+  top: -19px; left: -78px; width: 156px; height: 42px; border-bottom-width: 8px; border-radius: 31% 48% 52% 36%; transform: rotate(-11deg);
+}
+.duel-stage__effect[data-effect='counter'][data-technique='staff'][data-direction='right'] .duel-stage__slash { transform: rotate(11deg); }
+.duel-stage__effect[data-technique='blade'] { --effect-ink: #ffd296; --blade-cut: 47deg; }
+.duel-stage__effect[data-technique='blade'][data-direction='right'] { --blade-cut: -47deg; }
+.duel-stage__effect[data-technique='blade'] .duel-stage__slash:not(.duel-stage__slash--second) {
+  top: -28px; left: -74px; width: 148px; height: 57px; border: 0; border-bottom: 8px solid var(--effect-ink); border-radius: 24% 32% 64% 29%; transform: rotate(var(--blade-cut));
+}
+.duel-stage__effect[data-technique='blade'][data-effect='dodge'] .duel-stage__slash:not(.duel-stage__slash--second) { border-bottom-width: 3px; opacity: .65; }
+.duel-stage__effect[data-technique='blade'][data-effect='guard'] .duel-stage__rupture { border-width: 3px; border-radius: 38% 21%; }
+.duel-stage__spark { position: absolute; left: 0; top: 0; width: 16px; height: 2px; border-radius: 1px; background: linear-gradient(90deg,transparent,var(--effect-ink)); box-shadow: 0 0 5px var(--effect-ink); transform-origin: left center; animation: duel-spark .36s ease-out both; }
+.duel-stage__damage { position: absolute; z-index: 6; bottom: calc(var(--duel-ground) + var(--duel-actor-size) * .52); left: var(--damage-x); color: #ffdfaf; font: 900 clamp(1rem, 3.2cqw, 2rem)/1 Georgia,serif; text-shadow: 0 1px 2px #25161a,0 2px 7px #1e1721,0 0 10px #ff8051c9; animation: duel-damage .83s ease-out both; }
+
+.duel-stage__report { position: absolute; z-index: 4; right: 3%; bottom: 5%; left: 3%; display: flex; justify-content: center; align-items: center; gap: 8px; color: #fff0d4; text-align: center; font-size: clamp(.73rem, 2.1cqw, .97rem); font-weight: 700; text-shadow: 0 2px 3px #0c1420,0 0 12px #0c1420; }
+.duel-stage__report > span { overflow-wrap: anywhere; }
+.duel-stage__report > b { flex: none; display: inline-grid; place-items: center; min-height: 25px; padding: 3px 7px; border: 1px solid #f0bf777a; border-radius: 3px; background: #30271dea; color: #ffe1a2; font-size: .7rem; letter-spacing: .08em; }
+.duel-stage[data-phase='impact'][data-duel-event='clash'] .duel-stage__world { animation: duel-hitshake .16s ease-out both; }
+.duel-stage[data-phase='impact'][data-duel-event='interrupt'] .duel-stage__world { animation: duel-hitshake .15s ease-out both; }
+.duel-stage[data-phase='impact'][data-duel-event='counter'] .duel-stage__world,
+.duel-stage[data-phase='impact']:has(.duel-stage__effect[data-technique='blade'][data-effect='guard']) .duel-stage__world { animation: duel-hitshake .2s ease-out both; }
+
+@keyframes duel-idle-frame { 0% { background-position: 0 0; } 50% { background-position: 33.33333% 0; } }
+@keyframes duel-charge { from { transform: scale(.86); opacity: .48; } to { transform: scale(1.15); opacity: .84; } }
+@keyframes duel-trail { from { opacity: .75; } to { opacity: .03; } }
+@keyframes duel-flash { from { transform: scale(.36); opacity: .94; } to { transform: scale(1.28); opacity: 0; } }
+@keyframes duel-spark { from { transform: rotate(var(--spark-angle)) scaleX(.35); opacity: .9; } to { transform: translate(var(--spark-x),var(--spark-y)) rotate(var(--spark-angle)) scaleX(.75); opacity: 0; } }
+@keyframes duel-rupture { from { transform: scale(.45,.7) rotate(9deg); opacity: .8; } to { transform: scale(1.2,1.55) rotate(-17deg); opacity: 0; } }
+@keyframes duel-slash { from { scale: .54; opacity: .94; } to { scale: 1.17; opacity: 0; } }
+@keyframes duel-damage { 0% { transform: translate(-50%,10px) scale(.72); opacity: 0; } 21% { opacity: 1; } 65% { opacity: 1; } 100% { transform: translate(-50%,-36px) scale(1); opacity: 0; } }
+@keyframes duel-hitshake { 28% { transform: translate(-1.5px,.5px); } 58% { transform: translate(1px,-.5px); } }
+
+@media (max-width: 650px) {
+  .duel-stage { --duel-ground: 21%; --duel-actor-size: min(47cqw,198px); --duel-closeup-scale: 1.15; --duel-round-min: 34px; min-height: 282px; aspect-ratio: 1.38; border-radius: 9px; }
+  .duel-stage-placeholder { min-height: 282px; aspect-ratio: 1.38; }
+  .duel-stage__background { background-position: center, 50% 68%; }
+  .duel-stage__hud { gap: 8px; padding: 10px 11px; }
+  .duel-stage__round { height: 38px; }
+  .duel-stage__round b { font-size: 1.04rem; }
+  .duel-stage__life { height: 8px; }
+  .duel-stage__energy { margin-top: 6px; }
+  .duel-stage__effect { scale: .75; }
+}
+
+.duel-stage[data-cinematic='true'] {
+  --duel-ground: 24%;
+  --duel-actor-size: min(39cqw, 54dvh, 510px);
+  --duel-closeup-scale: 1.14;
+  --duel-world-width: min(100%, 1380px);
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+.duel-stage[data-cinematic='true'] .duel-stage__camera {
+  transform-origin: calc(50% + var(--duel-world-width) * var(--camera-focus-offset, 0)) 63%;
+}
+.duel-stage[data-cinematic='true'] .duel-stage__world { width: var(--duel-world-width); margin-inline: auto; }
+.duel-stage[data-cinematic='true'] .duel-stage__hud {
+  width: min(100%, 1380px);
+  margin-inline: auto;
+  padding: max(64px, calc(env(safe-area-inset-top, 0px) + 55px)) clamp(18px, 3.8vw, 58px) 20px;
+}
+.duel-stage[data-cinematic='true'] .duel-stage__life { height: 13px; }
+.duel-stage[data-cinematic='true'] .duel-stage__report {
+  bottom: max(9%, calc(env(safe-area-inset-bottom, 0px) + 24px));
+  font-size: clamp(.94rem, 2.15cqw, 1.34rem);
+}
+.duel-stage[data-cinematic='true'] .duel-stage__effect { scale: 1.55; }
+.duel-stage[data-cinematic='true'][data-phase='impact']:is([data-duel-event='hit'], [data-duel-event='counter'], [data-duel-event='clash'], [data-duel-event='interrupt'], [data-duel-event='guard']) .duel-stage__world::after {
+  position: absolute;
+  inset: 8% 0;
+  z-index: 3;
+  background: radial-gradient(ellipse at var(--camera-focus-x) 63%, #fff3d63d, #dcb17313 29%, transparent 58%);
+  pointer-events: none;
+  animation: duel-cinematic-ripple .32s ease-out both;
+  content: '';
+}
+
+@keyframes duel-cinematic-ripple {
+  0%, 100% { opacity: 0; }
+  16% { opacity: 1; }
+}
+
+@media (max-width: 650px) and (orientation: portrait) {
+  .duel-stage[data-cinematic='true'] {
+    --duel-ground: 29%;
+    --duel-actor-size: min(56cqw, 33dvh, 300px);
+    --duel-closeup-scale: 1.19;
+  }
+  .duel-stage[data-cinematic='true'] .duel-stage__hud { padding-inline: max(16px, env(safe-area-inset-left, 0px)); }
+  .duel-stage[data-cinematic='true'] .duel-stage__life { height: 9px; }
+  .duel-stage[data-cinematic='true'] .duel-stage__effect { scale: .93; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duel-stage *, .duel-stage *::before, .duel-stage *::after { animation: none !important; transition: none !important; }
+}

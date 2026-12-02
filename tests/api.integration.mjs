@@ -5,6 +5,7 @@ import { createPool } from '../server/db.js';
 import { hashPassword } from '../server/password.js';
 import { migrate } from '../server/migrate.js';
 import { buildApp } from '../server/app.js';
+import { checkDuelApi } from './duel-api-scenarios.mjs';
 if (process.env.MYSQL_DATABASE !== 'gejian_test') throw new Error('Integration tests require the isolated gejian_test database');
 const pool=createPool(); await migrate(pool);
 const origin='https://games.huantingdream.site';
@@ -76,6 +77,8 @@ test('real MySQL sessions, ownership, validation, concurrency, leaderboard order
  assert.equal((await app.inject({url:'/api/me/stats',headers:{cookie:otherCookie}})).json().summary.total,0);
  assert.equal((await post('/api/me/plays',batch,{cookie:otherCookie})).statusCode,409,'queued A data cannot be written using B cookie');
  assert.equal((await app.inject({url:'/api/me/stats',headers:{cookie:otherCookie}})).json().summary.total,0);
+ await t.test('江湖切磋隐藏出招、交手结果与断线重试', () => checkDuelApi({ app, pool, origin,
+  owner:{ uid:users[0], cookie }, other:{ uid:users[1], cookie:otherCookie } }));
  const anotherLogin=await post('/api/auth/login',{email,password},{cookie:''});
  assert.equal((await app.inject({url:'/api/me/stats',headers:{cookie:anotherLogin.headers['set-cookie'].split(';')[0]}})).json().summary.total,325,'another device sees the same account history');
  const oldCookie=cookie;

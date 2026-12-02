@@ -1,0 +1,223 @@
+.duel-cinematic {
+  --cine-accent: #f6ca81;
+  --cine-accent-pale: #fff0c8;
+  --cine-shadow: #73441c;
+  --cine-face: 60%;
+  --cine-serif: "Songti SC", STSong, "Noto Serif CJK SC", "Noto Serif SC", Georgia, serif;
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  isolation: isolate;
+  border: 0;
+  background: #070b10;
+  color: #fff4dd;
+  color-scheme: dark;
+}
+
+.duel-cinematic::backdrop { background: #070b10; }
+.duel-cinematic[data-role='swordsman'] { --cine-accent: #ff957b; --cine-accent-pale: #ffe1cc; --cine-shadow: #8a2f26; --cine-face: 65%; }
+.duel-cinematic[data-role='staff'] { --cine-accent: #83e5d4; --cine-accent-pale: #d8ffed; --cine-shadow: #1d635f; --cine-face: 64%; }
+.duel-cinematic[data-role='blade'] { --cine-accent: #ffc66b; --cine-accent-pale: #fff1c2; --cine-shadow: #8c4d1c; --cine-face: 57%; }
+.duel-cinematic[data-type='knockout'] { --cine-accent: #ffd694; --cine-accent-pale: #fff1d1; }
+
+.duel-cinematic__description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.duel-cinematic__stage,
+.duel-cinematic__intro,
+.duel-cinematic__art,
+.duel-cinematic__wash,
+.duel-cinematic__edge,
+.duel-cinematic__frame,
+.duel-cinematic__strike-light {
+  position: absolute;
+  inset: 0;
+}
+
+.duel-cinematic__stage { z-index: 0; }
+.duel-cinematic__intro {
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 64% 35%, color-mix(in srgb, var(--cine-shadow) 75%, transparent), transparent 62%),
+    #101622;
+  animation: duel-cinematic-intro 340ms linear both;
+}
+
+.duel-cinematic__art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--cine-face) 43%;
+  animation: duel-cinematic-art 340ms cubic-bezier(.15,.75,.3,1) both;
+}
+
+.duel-cinematic__wash {
+  background:
+    linear-gradient(90deg, #090d15ee 0%, #101521b8 24%, transparent 67%),
+    linear-gradient(0deg, #070a11f5, #0a101860 31%, transparent 67%),
+    radial-gradient(ellipse at 62% 42%, transparent 30%, #090d1570 92%);
+}
+
+.duel-cinematic__edge {
+  opacity: .85;
+  background:
+    linear-gradient(151deg, transparent 63%, color-mix(in srgb, var(--cine-accent) 66%, transparent) 63.15%, transparent 63.38%),
+    linear-gradient(151deg, transparent 66%, color-mix(in srgb, var(--cine-accent) 35%, transparent) 66.15%, transparent 66.27%),
+    repeating-linear-gradient(151deg, transparent 0 31px, color-mix(in srgb, var(--cine-accent) 14%, transparent) 32px 33px, transparent 34px 39px);
+  clip-path: polygon(0 98%, 100% 14%, 100% 100%, 0 100%);
+  mix-blend-mode: screen;
+  animation: duel-cinematic-edge 340ms ease-out both;
+}
+
+.duel-cinematic__heading {
+  position: absolute;
+  inset-inline-start: max(8vw, calc(env(safe-area-inset-left) + 18px));
+  inset-block-end: max(15%, calc(env(safe-area-inset-bottom) + 34px));
+  display: grid;
+  justify-items: start;
+  max-width: min(82vw, 790px);
+  line-height: 1.08;
+  text-shadow: 0 3px 14px #03070c, 0 12px 30px #0a0c13;
+  animation: duel-cinematic-heading 340ms cubic-bezier(.2,.8,.24,1) both;
+}
+
+.duel-cinematic__round {
+  display: flex;
+  align-items: center;
+  gap: .7em;
+  margin-bottom: clamp(6px, 1.55vw, 21px);
+  color: var(--cine-accent-pale);
+  font-size: clamp(.78rem, 1.45vw, 1.25rem);
+  font-weight: 700;
+  letter-spacing: .14em;
+  font-variant-numeric: tabular-nums;
+}
+
+.duel-cinematic__round::before { width: 2.1em; height: 2px; background: var(--cine-accent); content: ''; }
+.duel-cinematic__title {
+  color: var(--cine-accent-pale);
+  font: 900 clamp(2.75rem, 8.6vw, 9.4rem)/.99 var(--cine-serif);
+  letter-spacing: .055em;
+  overflow-wrap: anywhere;
+  text-shadow: 0 3px 0 var(--cine-shadow), 0 9px 40px #03070c, 0 0 1.2em color-mix(in srgb, var(--cine-accent) 28%, transparent);
+}
+
+.duel-cinematic__subtitle {
+  max-width: 27em;
+  margin-top: clamp(8px, 1.6vw, 24px);
+  color: #ffecd7;
+  font-size: clamp(.9rem, 1.8vw, 1.35rem);
+  font-weight: 660;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.duel-cinematic__frame {
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px #ffe5b035, inset 0 0 65px #070b105d;
+  background: linear-gradient(180deg, #03060b77, transparent 14%, transparent 86%, #03060b68);
+}
+
+.duel-cinematic__strike-light {
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(ellipse at 53% 61%, transparent 27%, color-mix(in srgb, var(--cine-accent) 24%, transparent), transparent 78%),
+    linear-gradient(152deg, transparent 43%, color-mix(in srgb, var(--cine-accent) 24%, transparent) 48%, transparent 53%);
+  animation: duel-cinematic-hit 250ms cubic-bezier(.2,.62,.35,1) both;
+}
+
+.duel-cinematic[data-phase='parry'] .duel-cinematic__strike-light { animation-duration: 180ms; }
+
+.duel-cinematic__skip {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: max(9px, calc(env(safe-area-inset-top) + 7px));
+  inset-inline-end: max(12px, calc(env(safe-area-inset-right) + 9px));
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  min-height: 41px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--cine-accent) 55%, #44443f);
+  border-radius: 6px;
+  background: #141a22ee;
+  box-shadow: 0 3px 14px #040810a0;
+  color: #fff1da;
+  font: 700 .83rem/1.15 system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.duel-cinematic__skip > span { color: var(--cine-accent); font-size: 1.1rem; }
+.duel-cinematic__skip > kbd { padding: 3px 4px; border: 1px solid #9a927269; border-radius: 3px; color: #e1d8c8; font: 650 .66rem/1 system-ui, sans-serif; }
+.duel-cinematic__skip:hover { background: #272b32; }
+.duel-cinematic__skip:focus-visible { outline: 2px solid var(--cine-accent-pale); outline-offset: 3px; }
+
+@keyframes duel-cinematic-intro {
+  0% { opacity: .75; }
+  9%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes duel-cinematic-art {
+  from { transform: scale(1.09); }
+  to { transform: scale(1.01); }
+}
+
+@keyframes duel-cinematic-heading {
+  0% { transform: translateX(-1.3em) skewX(-7deg); opacity: 0; }
+  28%, 84% { transform: translateX(0) skewX(0deg); opacity: 1; }
+  100% { transform: translateX(.22em); opacity: .6; }
+}
+
+@keyframes duel-cinematic-edge {
+  from { transform: translateX(6%); opacity: .1; }
+  35% { opacity: .85; }
+  to { transform: translateX(-2%); opacity: .35; }
+}
+
+@keyframes duel-cinematic-hit {
+  0% { opacity: .12; }
+  16% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .duel-cinematic__wash {
+    background: linear-gradient(0deg, #080c14f6 4%, #0a111bc9 23%, transparent 69%),
+      radial-gradient(ellipse at 50% 42%, transparent 31%, #090d1588 93%);
+  }
+  .duel-cinematic__heading { inset-inline-start: max(7vw, calc(env(safe-area-inset-left) + 12px)); inset-block-end: max(14%, calc(env(safe-area-inset-bottom) + 34px)); }
+  .duel-cinematic__title { font-size: clamp(2.6rem, 13.2vw, 5.55rem); }
+  .duel-cinematic__edge { clip-path: polygon(0 97%, 100% 62%, 100% 100%, 0 100%); }
+}
+
+@media (pointer: coarse) { .duel-cinematic__skip > kbd { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .duel-cinematic__intro, .duel-cinematic__art, .duel-cinematic__heading,
+  .duel-cinematic__edge, .duel-cinematic__strike-light { animation: none; }
+  .duel-cinematic__strike-light { display: none; }
+}

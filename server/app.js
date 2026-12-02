@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import { registerPersonalStats } from './personal-stats.js';
+import { registerDuel } from './duel.js';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import helmet from '@fastify/helmet';
@@ -64,6 +65,7 @@ export async function buildApp({ pool, origin = 'http://localhost:7100', secure 
   }
   const authLimits = limits ? { config: { rateLimit: { max: 20, timeWindow: '15 minutes' } } } : {};
   registerPersonalStats(app, {pool, requireUser, parse, fail});
+  registerDuel(app, {pool, requireUser, fail});
   app.get('/api/health', async () => { await pool.query('SELECT 1'); return { status: 'ok' }; });
   app.get('/api/auth/me', async request => { const user = await sessionUser(request); return { user: user ? publicUser(user) : null }; });
   app.post('/api/auth/register', authLimits, async (request, reply) => {
@@ -120,6 +122,10 @@ export async function buildApp({ pool, origin = 'http://localhost:7100', secure 
       if (/\/assets\/[^/]+-[a-zA-Z0-9_-]{8,}\.(js|css)$/.test(path)) response.header('Cache-Control', 'public, max-age=31536000, immutable');
       else if (path.endsWith('.html')) response.header('Cache-Control', 'no-cache');
     } });
+    app.get('/duel', (_request, reply) => reply.redirect('/duel/'));
+    const duelPage = (_request, reply) => reply.sendFile('duel/index.html');
+    app.get('/duel/:code', duelPage);
+    app.get('/duel/:code/', duelPage);
   }
   return app;
 }

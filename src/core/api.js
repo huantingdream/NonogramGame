@@ -1,7 +1,8 @@
 // Same-origin HTTP API. Session cookies are HttpOnly; credentials never enter localStorage.
 let currentUser = null;
+let authRevision = 0;
 const listeners = new Set();
-function notify(user) { currentUser = user; listeners.forEach(fn => fn(user)); }
+function notify(user) { authRevision++; currentUser = user; listeners.forEach(fn => fn(user)); }
 export async function request(path, options = {}) {
   let response;
   try {
@@ -26,7 +27,12 @@ const api = {
   submitScore: score => request('/scores', { method: 'POST', body: JSON.stringify(score) }),
   loadLeaderboard: filter => request(`/leaderboard?${new URLSearchParams(filter)}`).then(data => data.scores)
 };
-export async function initApi() { const { user } = await request('/auth/me'); notify(user); return api; }
+export async function initApi(options) {
+  const revision = authRevision;
+  const { user } = await request('/auth/me', options);
+  if (authRevision === revision) notify(user);
+  return api;
+}
 export function getApi() { return api; }
 export function getCurrentUser() { return currentUser; }
 export function onAuthChange(listener) { listeners.add(listener); return () => listeners.delete(listener); }
