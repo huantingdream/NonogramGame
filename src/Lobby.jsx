@@ -76,7 +76,7 @@ export default function Lobby() {
             <h2>交界行动</h2>
             <p>3D 回合战术 · 编排 5 秒行动，同步回放</p>
           </div>
-          <span className="lobby-duel-action">进入训练场 <ArcadeIcon name="chevron"/></span>
+          <span className="lobby-duel-action">去试玩 <ArcadeIcon name="chevron"/></span>
         </a>
       </div>
       <section className="lobby-library" id="library" aria-labelledby="library-title">

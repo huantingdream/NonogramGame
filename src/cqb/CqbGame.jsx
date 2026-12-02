@@ -577,7 +577,7 @@ export default function CqbGame() {
   return <div className="cqb-app">
     <header className="cqb-site-header">
       <div className="cqb-wrap">
-        <a href="/" className="cqb-home">‹ <span>格间大厅</span></a>
+        <a href="/" className="cqb-home"><span aria-hidden="true">‹</span>返回大厅</a>
         {match && <span className="cqb-site-name"><i/>交界行动</span>}
         {match && !match.outcome && <button type="button" className="cqb-text-button" onClick={() => setConfirmExit(true)}>退出对局</button>}
       </div>

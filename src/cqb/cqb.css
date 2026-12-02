@@ -38,9 +38,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 .cqb-wrap { width: min(1360px, calc(100% - 64px)); margin-inline: auto; }
 .cqb-site-header { border-bottom: 1px solid #273540; background: #101820; }
 .cqb-site-header > div { min-height: 58px; display: flex; align-items: center; gap: 24px; }
-.cqb-home { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--cqb-muted); font-size: 17px; }
-.cqb-home span { font-size: 13px; font-weight: 640; }
-.cqb-home:hover { color: var(--cqb-ink); }
+.cqb-home {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 11px;
+  border: 1px solid var(--cqb-edge); border-radius: 7px; background: var(--cqb-surface);
+  color: var(--cqb-ink); text-decoration: none; white-space: nowrap; font-size: 13px; font-weight: 640;
+}
+.cqb-home span { font-size: 17px; line-height: 1; }
+.cqb-home:hover { background: var(--cqb-raised); border-color: var(--cqb-dim); }
 .cqb-site-name { border-left: 1px solid var(--cqb-edge); padding-left: 22px; font-size: 13px; font-weight: 650; letter-spacing: .09em; }
 .cqb-site-name i { display: inline-block; width: 6px; height: 6px; background: var(--cqb-mint); margin-right: 8px; transform: rotate(45deg); vertical-align: 2px; }
 .cqb-site-header button { margin-left: auto; }

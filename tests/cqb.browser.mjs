@@ -36,7 +36,8 @@ async function testDesktop(browser) {
   try {
     await page.route('**/api/**', route => route.fulfill({ json: { user: null } }));
     await page.goto(base.href);
-    await page.getByRole('link', { name: /交界行动/ }).click();
+    const lobbyEntry = page.getByRole('link', { name: /交界行动.*去试玩/ });
+    await lobbyEntry.click();
     assert.equal(new URL(page.url()).pathname, '/cqb/');
 
     await page.getByTestId('cqb-start').click();
@@ -80,6 +81,9 @@ async function testDesktop(browser) {
     await page.getByRole('heading', { level: 1, name: /平局|获胜/ }).waitFor();
     await page.getByRole('button', { name: '再开一局' }).click();
     await page.getByTestId('cqb-start').waitFor();
+    await page.getByRole('link', { name: '返回大厅', exact: true }).click();
+    assert.equal(new URL(page.url()).pathname, '/');
+    await lobbyEntry.waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
