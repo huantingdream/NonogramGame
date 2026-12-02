@@ -129,7 +129,8 @@ async function checkLiveRoom(browser) {
 
 async function checkDemoContacts(browser) {
   const page = await browser.newPage({ viewport: { width: 960, height: 680 } });
-  const errors = await watchArena(page);
+  // These assertions sample the DOM duel beats, independent of the WebGL renderer.
+  const errors = await watchArena(page, { disableWebGL: true });
   const demos = [
     { id: 'blade-special', event: 'guard', before: [18, 16], after: [18, 12], hold: 132, impactDuration: 180 },
     { id: 'swordsman-special', event: 'counter', before: [16, 20], after: [16, 17], hold: 82, impactDuration: 175, parry: 48 },
@@ -142,7 +143,7 @@ async function checkDemoContacts(browser) {
   try {
     await page.route('**/api/auth/me', route => route.fulfill({ json: { user: null } }));
     await page.goto(new URL('/duel/', base).href);
-    await waitForStage(page, '[data-phase="idle"][data-renderer="three"]');
+    await waitForStage(page, '[data-phase="idle"][data-renderer="fallback"]');
     await pausePlaybackClock(page);
     await page.evaluate(arenaSelector => {
       window.duelDemoBeats = {};
