@@ -82,7 +82,11 @@ async function checkLiveRoom(browser) {
     await mounted(arena(page));
     assert.equal(await page.locator('.duel-turns').count(), 0, 'an opponent’s locked move is hidden');
     await page.locator('[data-move="strike"]').click();
+    // Let every animation beat reach WebGL regardless of the runner's frame rate.
+    await pausePlaybackClock(page);
     await page.getByRole('button', { name: '确认封招' }).click();
+    await waitForStage(page, '[data-phase="windup"]');
+    await page.clock.runFor(2100);
     await waitForStage(page, '[data-phase="done"][data-renderer="three"]');
     assert.equal(submitted.length, 1);
     assert.equal(submitted[0].accountId, left.id);
@@ -97,8 +101,6 @@ async function checkLiveRoom(browser) {
     await page.locator('[data-move="strike"]:enabled').waitFor();
 
     const replay = page.locator('[data-replay-turn="1"]');
-    // Keep the replay open while a slower software renderer draws its first frame.
-    await pausePlaybackClock(page);
     await replay.focus();
     await page.keyboard.press('Enter');
     const fullscreen = page.locator('dialog.duel-cinematic:modal');
