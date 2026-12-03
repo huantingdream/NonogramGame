@@ -3,7 +3,7 @@ import { ATTACKS, PACES, STANCES, WEAPONS } from './rules.js';
 const menuItem = (id, label, icon) => ({ id, label, icon });
 const command = (id, label, icon, order) => ({ ...menuItem(id, label, icon), order });
 
-export function commandOptions(level, { weapon, stance, equipment, selected, selectedRoute }) {
+export function commandOptions(level, { weapon, stance, equipment, selected, selectedRoute, routeContext }) {
   switch (level) {
     case 'movement':
       return PACES.map(({ id, name }) => command(id, name, id === 'sprint' ? 'quick' : 'walk', { type: 'pace', pace: id }));
@@ -21,8 +21,9 @@ export function commandOptions(level, { weapon, stance, equipment, selected, sel
     }
     case 'attack': {
       const styles = weapon === 'melee' ? ['light', 'heavy'] : ['quick', 'standard', 'aimed'];
-      const choices = styles.map(id => command(id, ATTACKS.find(attack => attack.id === id).name,
-        id === 'aimed' ? 'aim' : id === 'quick' ? 'quick' : 'attack', { type: 'attack', style: id }));
+      const choices = styles.filter(id => !routeContext || id === 'quick')
+        .map(id => command(id, ATTACKS.find(attack => attack.id === id).name,
+          id === 'aimed' ? 'aim' : id === 'quick' ? 'quick' : 'attack', { type: 'attack', style: id }));
       if (weapon === 'primary') choices.push(command('quick-sidearm', '快拔副武器', 'sidearm',
         { type: 'attack', style: 'quick', weapon: 'sidearm', quickSidearm: true }));
       if (weapon !== 'throwable') choices.push(command('quick-throw', '快抛', 'throwable',
@@ -47,6 +48,11 @@ export function commandOptions(level, { weapon, stance, equipment, selected, sel
       return choices;
     }
     default:
+      if (routeContext) return [
+        menuItem('attack', '快速攻击', 'quick'),
+        menuItem('movement', '更改移动方式', 'walk'),
+        menuItem('edit', '其他', 'edit'),
+      ];
       return [
         menuItem('movement', '移动方式', 'walk'),
         menuItem('stance', '姿态', 'stand'),

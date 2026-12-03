@@ -57,6 +57,7 @@ async function testDesktop(browser) {
     const field = page.locator('.cqb-map[data-free-camera]');
     const origin = [0, 1];
     assert.equal(await map.getAttribute('data-cqb-cell'), origin.join(','));
+    assert.equal(await field.getAttribute('data-cqb-path-end'), null);
     const cameraPosition = async () => Promise.all(['x', 'y'].map(async axis => Number(await field.getAttribute('data-cqb-camera-' + axis))));
     assert.deepEqual(await cameraPosition(), origin);
     const bounds = await map.boundingBox();
@@ -101,10 +102,15 @@ async function testDesktop(browser) {
     await map.press('Shift+Enter');
     assert.notEqual(await page.getByTestId('cqb-duration').textContent(), firstDuration);
     assert.equal(await field.getAttribute('data-cqb-waypoints'), '2');
+    assert.equal(await field.getAttribute('data-cqb-path-end'), '0,4');
 
-    await goToCell(map, 0, 2);
-    await map.press('Shift+F10');
-    await choose(page, '攻击');
+    const [routeX, routeY] = await mapPointer(field, map, 0, 2);
+    await page.mouse.click(routeX, routeY, { button: 'right' });
+    const routeMenu = page.getByRole('menu');
+    await routeMenu.waitFor();
+    assert.deepEqual(await routeMenu.getByRole('menuitem').allTextContents(), ['快速攻击', '更改移动方式', '其他']);
+    await choose(page, '快速攻击');
+    assert.deepEqual(await routeMenu.getByRole('menuitem').allTextContents(), ['快速攻击', '快拔副武器', '快抛']);
     await choose(page, '快速攻击');
     await page.getByRole('status').filter({ hasText: '选取射击方向' }).waitFor();
     await field.and(page.locator('[data-cqb-attack-preview="firearm"]')).waitFor();
@@ -129,6 +135,7 @@ async function testDesktop(browser) {
     await page.locator('.cqb-command-track:not(.is-motion) [data-segment-type="attack"]').waitFor();
     assert.equal(await attack.count(), 0);
     await clearPlan(page);
+    assert.equal(await field.getAttribute('data-cqb-path-end'), null);
 
     await goToCell(map, 0, 4);
     await map.press('Enter');
@@ -162,12 +169,16 @@ async function testDesktop(browser) {
       await page.waitForFunction(() => Number(document.querySelector('[data-segment-type="move"]')?.dataset.gridCount) < 3);
     };
     await trimRoute();
+    assert.notEqual(await field.getAttribute('data-cqb-path-end'), '0,4');
     await page.keyboard.press('Escape');
     await page.mouse.up();
     assert.equal(await movement.getAttribute('data-grid-count'), '3');
+    assert.equal(await field.getAttribute('data-cqb-path-end'), '0,4');
     await trimRoute();
     await page.mouse.up();
     assert.ok(Number(await movement.getAttribute('data-grid-count')) < 3);
+    assert.equal(await field.getAttribute('data-cqb-path-count'), await movement.getAttribute('data-grid-count'));
+    assert.notEqual(await field.getAttribute('data-cqb-path-end'), '0,4');
     assert.equal(await shot.getAttribute('data-start'), await movement.getAttribute('data-end'));
     await clearPlan(page);
 
@@ -176,7 +187,7 @@ async function testDesktop(browser) {
     const durationBeforePace = Number.parseFloat(await page.getByTestId('cqb-duration').textContent());
     await goToCell(map, 0, 2);
     await map.press('Shift+F10');
-    await choose(page, '移动方式');
+    await choose(page, '更改移动方式');
     await choose(page, '全速');
     await page.locator('[data-segment-type="pace"]').waitFor();
     assert.ok(Number.parseFloat(await page.getByTestId('cqb-duration').textContent()) < durationBeforePace);
@@ -191,6 +202,11 @@ async function testDesktop(browser) {
 
     await goToCell(map, 11, 8);
     await map.press('Enter');
+    assert.equal(await field.getAttribute('data-cqb-path-count'), await movement.getAttribute('data-grid-count'));
+    assert.equal(await field.getAttribute('data-cqb-path-end'), '3,5');
+    await goToCell(map, 4, 5);
+    await map.press('Shift+F10');
+    assert.equal(await page.getByRole('menu').count(), 0, 'unreachable tail cannot open the route menu');
     const geometry = await scale.boundingBox();
     await page.mouse.click(geometry.x + geometry.width * 0.92, geometry.y + 30, { button: 'right' });
     await choose(page, '攻击');

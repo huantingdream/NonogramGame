@@ -256,7 +256,7 @@ export default function CqbGame() {
     if (!plan || !planning) return [];
     const marked = new Set(draft.actions.flatMap(action => [action, ...(action.waypoints ?? [])])
       .filter(tile => Number.isInteger(tile.x)).map(tile => `${tile.x},${tile.y}`));
-    return plan.path.map(tile => ({ ...tile, waypoint: marked.has(`${tile.x},${tile.y}`) }));
+    return plan.path.filter(tile => tile.reachable).map(tile => ({ ...tile, waypoint: marked.has(`${tile.x},${tile.y}`) }));
   }, [draft, plan, planning]);
   const pathAttacks = useMemo(() => planning ? plan.segments.flatMap(segment => (segment.attacks ?? []).map(attack => ({
     ...attack,
@@ -266,6 +266,7 @@ export default function CqbGame() {
   const menuGear = menu && plan ? gearAt(viewer, plan, menu.at) : null;
   const menuEntries = menu ? commandOptions(menu.level, {
     ...menuGear, equipment: menu.equipment, selected, selectedRoute: menu.anchor?.actionId ?? menu.routeId,
+    routeContext: menu.routeContext,
   }) : [];
   const activeAttack = planning
     ? plan.entries.find(entry => entry.id === (targeting?.id ?? selectedId) && entry.type === 'attack') : null;

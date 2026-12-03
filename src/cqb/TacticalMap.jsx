@@ -536,6 +536,7 @@ export default function TacticalMap({
       data-cqb-burst={effects.some(effect => effect.type === 'burst') || undefined}
       data-cqb-camera-x={focus.x.toFixed(3)} data-cqb-camera-y={focus.y.toFixed(3)} data-cqb-camera-angle={view.angle.toFixed(3)}
       data-cqb-camera-tilt={view.tilt.toFixed(3)} data-cqb-sound-count={soundCues.length || undefined}
+      data-cqb-path-count={path.length} data-cqb-path-end={path.length ? cellKey(path.at(-1)) : undefined}
       data-cqb-camera-detached={Boolean(view.center) || undefined} data-cqb-waypoints={path.filter(cell => cell.waypoint).length || undefined}>
       <div ref={surface} className="cqb-map__surface" data-testid="cqb-map"
         data-cqb-cell={cellKey(cursor)} data-tile-ready={(Boolean(hover) || aiming) && !disabled && !panMode || undefined}

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { drawAttackEffects, interpolatePoint, makeEffects, makeSoundCues, soundRing } from './art/effects.js';
+import { drawAttackEffects, makeEffects, makeSoundCues, soundRing } from './art/effects.js';
 import { COLORS, DEFAULT_EDITOR_COLOR, FALLBACK_COLORS, SCENE_LIGHTS, sideColor, tileColor } from './art/palette.js';
 import { box, diamond, flat, lightDisc, mesh, primitiveGeometries, thinRing } from './art/primitives.js';
 import { makeActor, makeFloor, makeStructure, updateActor } from './art/procedural-models.js';
 
 const TILE_HEIGHT = { floor: 0, wall: 1.51, full: 1.16, half: .58 };
 const ORBIT_RADIUS = 34;
+const ROUTE_END_RADIUS = .31;
+const ROUTE_END_HEIGHT = .064;
 
 export const DEFAULT_TILT = .79;
 
@@ -23,7 +25,6 @@ function makeOverlay(scene, map) {
   const group = new THREE.Group();
   const tileIndex = new Map(map.tiles.map(tile => [cellKey(tile), tile]));
   const routeColor = flat(COLORS.path);
-  const blockedColor = flat(COLORS.blocked, { transparent: true, opacity: .63, depthWrite: false });
   const attackColor = flat(COLORS.quick);
   const waypointColor = flat(COLORS.selected);
   const targetColor = flat(COLORS.quick, { transparent: true, opacity: .89, depthWrite: false });
@@ -32,6 +33,7 @@ function makeOverlay(scene, map) {
   const zoneColor = flat(COLORS.selected, { transparent: true, opacity: .08, depthWrite: false });
   const cursor = mesh(group, box, zoneColor, 0, .023, 0, .9, .012, .9);
   const cursorRing = mesh(group, thinRing, selectColor, 0, .03, 0, .44, 1, .44);
+  const routeEndRing = mesh(group, thinRing, waypointColor, 0, ROUTE_END_HEIGHT, 0, ROUTE_END_RADIUS, 1, ROUTE_END_RADIUS);
   const targetRing = mesh(group, thinRing, targetColor, 0, .043, 0, .42, 1, .42);
   const targetDot = mesh(group, diamond, attackColor, 0, .14, 0, .06, .06, .06);
   const routes = [];
@@ -58,7 +60,6 @@ function makeOverlay(scene, map) {
   function routeNode() {
     return {
       segment: line(group, routeColor, .075),
-      dashes: Array.from({ length: 3 }, () => line(group, blockedColor, .062)),
       dot: mesh(group, lightDisc, routeColor, 0, .063, 0, .092, 1, .092),
     };
   }
@@ -81,27 +82,19 @@ function makeOverlay(scene, map) {
   }
 
   return function update({ path = [], pathAttacks = [], memories: sightings = [], editorTiles = [], cursorCell, target, selectedCell }) {
+    const routeEnd = path.at(-1);
+    routeEndRing.visible = Boolean(routeEnd);
+    if (routeEnd) routeEndRing.position.set(routeEnd.x, ROUTE_END_HEIGHT, routeEnd.y);
     for (let i = 0; i < Math.max(path.length, routes.length); i++) {
       const node = routes[i] ?? (routes[i] = routeNode());
       const cell = path[i];
       const previous = cell?.from || path[i - 1] || selectedCell;
-      const unreachable = cell?.reachable === false;
       node.dot.visible = Boolean(cell);
-      node.segment.place(unreachable ? null : cell, previous);
-      node.dashes.forEach((dash, index) => {
-        if (unreachable && previous) {
-          const fraction = (index + .16) / node.dashes.length;
-          const from = interpolatePoint(previous, cell, fraction);
-          const to = interpolatePoint(previous, cell, fraction + .57 / node.dashes.length);
-          dash.place(from, to);
-        } else dash.place(null, null);
-      });
+      node.segment.place(cell, previous);
       if (!cell) continue;
-      const material = unreachable ? blockedColor : routeColor;
       node.dot.position.set(cell.x, .063, cell.y);
-      node.dot.scale.setScalar(cell.waypoint ? .19 : i === path.length - 1 ? .133 : .083);
-      node.dot.material = cell.waypoint && !unreachable ? waypointColor : material;
-      node.segment.object.material = material;
+      node.dot.scale.setScalar(cell.waypoint ? .19 : cell === routeEnd ? .133 : .083);
+      node.dot.material = cell.waypoint || cell === routeEnd ? waypointColor : routeColor;
     }
     for (let i = 0; i < Math.max(pathAttacks.length, attacks.length); i++) {
       const node = attacks[i] ?? (attacks[i] = attackNode());
@@ -374,16 +367,29 @@ export function drawFallback(context, camera, map, snapshot, width, height) {
     polygon(vertices(tile.x, tile.y, .49), visible ? cssColor(tileColor(tile)) : FALLBACK_COLORS.fog, FALLBACK_COLORS.tileLine);
   }
   if (cursorCell && !terrainHeight(cursorCell)) polygon(vertices(cursorCell.x, cursorCell.y, .44, .012), FALLBACK_COLORS.cursor, FALLBACK_COLORS.cursorLine);
+  const routeEnd = path.at(-1);
   path.forEach((cell, index) => {
     const previous = cell.from || path[index - 1] || snapshot.pathOrigin || selected;
-    const unreachable = cell.reachable === false;
-    const color = cssColor(unreachable ? COLORS.blocked : COLORS.path);
     const point = project(cell.x, cell.y, .03);
-    if (unreachable) context.setLineDash([4, 3]);
-    if (previous) segment(project(previous.x, previous.y, .03), point, color, 3);
-    context.setLineDash([]);
-    polygon(vertices(cell.x, cell.y, cell.waypoint ? .17 : .115, .03), cell.waypoint && !unreachable ? cssColor(COLORS.selected) : color);
+    if (previous) segment(project(previous.x, previous.y, .03), point, cssColor(COLORS.path), 3);
+    const color = cell.waypoint || cell === routeEnd ? COLORS.selected : COLORS.path;
+    polygon(vertices(cell.x, cell.y, cell.waypoint ? .17 : .115, .03), cssColor(color));
   });
+  if (routeEnd) {
+    context.beginPath();
+    for (let i = 0; i < 32; i++) {
+      const angle = i * Math.PI / 16;
+      const point = project(routeEnd.x + Math.cos(angle) * ROUTE_END_RADIUS,
+        routeEnd.y + Math.sin(angle) * ROUTE_END_RADIUS, ROUTE_END_HEIGHT);
+      if (i) context.lineTo(point.x, point.y);
+      else context.moveTo(point.x, point.y);
+    }
+    context.closePath();
+    context.strokeStyle = cssColor(COLORS.selected);
+    context.lineWidth = 2;
+    context.stroke();
+    context.lineWidth = 1;
+  }
   for (const attack of pathAttacks) {
     const points = attackPoints(attack);
     const color = cssColor(COLORS.quick);
