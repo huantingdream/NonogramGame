@@ -17,6 +17,8 @@ const TERRAIN_NAME = { floor: '通行', wall: '墙体', full: '全掩体', half:
 const ZOOM_MIN = .85;
 const ZOOM_MAX = 3;
 const HOLD_MS = 440;
+const AIM_STEP = Math.PI / 36;
+const AIM_FINE_STEP = Math.PI / 180;
 
 const coordinateText = ({ x, y }) => `${String.fromCharCode(65 + x)}${String(y + 1).padStart(2, '0')}`;
 const mapCenter = map => ({ x: (map.width - 1) / 2, y: (map.height - 1) / 2 });
@@ -284,13 +286,16 @@ export default function TacticalMap({
   map, units = [], selectedUnitId, visibleCells, memories = [], path = [], pathOrigin, pathAttacks = [], target,
   effects = [], soundCues = [], time = 0, onTileSelect, onTileContext, disabled = false,
   freeCamera = false, editMode = false, allowObstacles = false, editorTiles = [], targetTiles,
+  targetMode, attackPreview, attackLanding, onAttackAim, onAimRotate, onAttackConfirm,
 }) {
   const surface = useRef(null);
   const gesture = useRef(null);
+  const touchAim = useRef(null);
   const hold = useRef(null);
   const suppressed = useRef(null);
   const following = freeCamera && Boolean(selectedUnitId);
   const canExplore = freeCamera || editMode;
+  const aiming = !disabled && (targetMode === 'direction' || targetMode === 'landing');
   const [view, setView] = useState(() => initialView(following));
   const [dragging, setDragging] = useState(false);
   const [panMode, setPanMode] = useState(false);
@@ -309,9 +314,10 @@ export default function TacticalMap({
     return terrain && (terrain.type === 'floor' || editMode || allowObstacles) ? terrain : null;
   }
 
-  const hintTile = !disabled && !dragging && !panMode ? pickable(hovering ? hover : keyboardCell) : null;
+  const hintTile = !disabled && !dragging && !panMode && targetMode !== 'direction'
+    ? pickable(hovering ? hover : keyboardCell) : null;
   const focus = boundedFocus(view.center, anchor, map, following);
-  const snapshot = { units, selectedUnitId, visibleCells, memories, path, pathOrigin, pathAttacks, target,
+  const snapshot = { units, selectedUnitId, visibleCells, memories, path, pathOrigin, pathAttacks, target, attackPreview,
     effects, soundCues, editorTiles: targetTiles?.map(tile => ({ ...tileIndex.get(cellKey(tile)), color: '#8df3cb' })) ?? editorTiles,
     time, cursorCell: hintTile };
   const { controller, mode } = useTacticalDisplay(map, snapshot, { ...view, focus }, surface);
@@ -326,6 +332,10 @@ export default function TacticalMap({
     setKeyboardCell(null);
     setPanMode(false);
   }, [map.id, map.width, map.height, selectedUnitId, following]);
+
+  useEffect(() => {
+    if (targetMode) surface.current?.focus({ preventScroll: true });
+  }, [targetMode]);
 
   useEffect(() => () => clearTimeout(hold.current?.timer), []);
 
@@ -348,6 +358,14 @@ export default function TacticalMap({
     if (!node || !camera) return null;
     const bounds = node.getBoundingClientRect();
     return pickable(camera.tileAt(clientX, clientY, bounds, units));
+  }
+
+  function aimAt(clientX, clientY, confirm = false) {
+    const position = targetMode === 'direction'
+      ? controller.current?.applyCamera().groundPoint(clientX, clientY, surface.current.getBoundingClientRect())
+      : groundAt(clientX, clientY);
+    if (position) onAttackAim?.(position, confirm);
+    return position;
   }
 
   function routeAt(clientX, clientY) {
@@ -404,8 +422,16 @@ export default function TacticalMap({
       setHover(null);
       return;
     }
-    if (event.pointerType !== 'touch' || disabled || !onTileContext) return;
+    if (event.pointerType !== 'touch' || disabled) return;
     clearHold();
+    if (aiming) {
+      if (!event.isPrimary) return;
+      touchAim.current = event.pointerId;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      aimAt(event.clientX, event.clientY);
+      return;
+    }
+    if (!onTileContext || targetMode) return;
     const { pointerId, clientX, clientY } = event;
     hold.current = { id: pointerId, x: clientX, y: clientY, timer: setTimeout(() => {
       suppressed.current = { x: clientX, y: clientY, until: performance.now() + 800 };
@@ -427,9 +453,14 @@ export default function TacticalMap({
       }
       return;
     }
+    if (touchAim.current === event.pointerId) {
+      if (aiming) aimAt(event.clientX, event.clientY);
+      return;
+    }
     if (hold.current && Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > 10) clearHold();
     if (event.pointerType !== 'touch' && !disabled && !panMode) {
-      const tile = groundAt(event.clientX, event.clientY);
+      const position = aiming ? aimAt(event.clientX, event.clientY) : groundAt(event.clientX, event.clientY);
+      const tile = targetMode === 'direction' ? null : position;
       setHovering(true);
       setHover(current => sameTile(current, tile) ? current : tile);
     }
@@ -437,6 +468,11 @@ export default function TacticalMap({
 
   function handlePointerEnd(event) {
     if (hold.current?.id === event.pointerId) clearHold();
+    if (touchAim.current === event.pointerId) {
+      touchAim.current = null;
+      if (aiming && event.type === 'pointerup') aimAt(event.clientX, event.clientY);
+      suppressed.current = { x: event.clientX, y: event.clientY, until: performance.now() + 350 };
+    }
     if (gesture.current?.id !== event.pointerId) return;
     if (gesture.current.panning) suppressed.current = { x: event.clientX, y: event.clientY, until: performance.now() + 300 };
     gesture.current = null;
@@ -449,6 +485,17 @@ export default function TacticalMap({
   }
 
   function keyboard(event) {
+    if (aiming && targetMode === 'direction') {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const step = event.shiftKey ? AIM_FINE_STEP : AIM_STEP;
+        onAimRotate?.(event.key === 'ArrowLeft' ? -step : step);
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onAttackConfirm?.();
+      }
+      return;
+    }
     const direction = ARROWS[event.key];
     if (direction && !disabled) {
       const x = clamp(cursor.x + direction[0], 0, map.width - 1);
@@ -457,6 +504,7 @@ export default function TacticalMap({
       setHover(null);
       setHovering(false);
       setKeyboardCell({ x, y });
+      if (aiming && pickable({ x, y })) onAttackAim?.({ x, y }, false);
     } else if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') {
       event.preventDefault();
       selectCursor(true, event.shiftKey);
@@ -473,18 +521,27 @@ export default function TacticalMap({
   const baseView = initialView(following);
   const atRest = view.angle === baseView.angle && view.tilt === baseView.tilt && view.zoom === baseView.zoom
     && !view.center && !panMode;
+  const projectile = effects.find(effect => effect.type === 'projectile');
+  const mapLabel = targetMode === 'direction' ? '选取射击方向。鼠标点击确定方向；左右方向键调整角度，按住 Shift 微调，回车确认。'
+    : targetMode === 'landing' ? '选取投掷落点。方向键选格，回车确认。'
+    : canExplore ? '三维战术地图。WASD 平移视角，中键旋转。方向键选格，回车确认，Shift 加回车添加途经点，菜单键打开操作菜单。'
+    : '三维战术地图。方向键选格，回车确认，菜单键打开操作菜单。';
 
   return (
     <div className="cqb-map" data-cqb-renderer={mode} data-free-camera={freeCamera || undefined} data-edit-mode={editMode || undefined}
+      data-cqb-target-mode={targetMode || undefined} data-cqb-attack-preview={attackPreview?.type}
+      data-cqb-aim-x={attackPreview?.from.x} data-cqb-aim-y={attackPreview?.from.y} data-cqb-aim-direction={attackPreview?.direction}
+      data-cqb-landing-x={attackLanding?.x} data-cqb-landing-y={attackLanding?.y}
+      data-cqb-projectile-phase={projectile && (projectile.landed ? 'landed' : 'flying')}
+      data-cqb-burst={effects.some(effect => effect.type === 'burst') || undefined}
       data-cqb-camera-x={focus.x.toFixed(3)} data-cqb-camera-y={focus.y.toFixed(3)} data-cqb-camera-angle={view.angle.toFixed(3)}
       data-cqb-camera-tilt={view.tilt.toFixed(3)} data-cqb-sound-count={soundCues.length || undefined}
       data-cqb-camera-detached={Boolean(view.center) || undefined} data-cqb-waypoints={path.filter(cell => cell.waypoint).length || undefined}>
       <div ref={surface} className="cqb-map__surface" data-testid="cqb-map"
-        data-cqb-cell={cellKey(cursor)} data-tile-ready={Boolean(hover) && !disabled && !panMode || undefined}
+        data-cqb-cell={cellKey(cursor)} data-tile-ready={(Boolean(hover) || aiming) && !disabled && !panMode || undefined}
         data-camera-dragging={dragging || undefined} data-camera-pan={panMode || undefined}
         tabIndex={disabled && !canExplore ? -1 : 0} role="application"
-        aria-label={canExplore ? '三维战术地图。WASD 平移视角，中键旋转。方向键选格，回车确认，Shift 加回车添加途经点，菜单键打开操作菜单。'
-          : '三维战术地图。方向键选格，回车确认，菜单键打开操作菜单。'}
+        aria-label={mapLabel}
         onKeyDown={keyboard}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -495,12 +552,13 @@ export default function TacticalMap({
         onAuxClick={event => { if (event.button === 1) event.preventDefault(); }}
         onClick={event => {
           if (panMode || suppressClick(event)) return;
-          selectAt(event, false);
+          if (aiming) aimAt(event.clientX, event.clientY, event.nativeEvent.pointerType !== 'touch');
+          else selectAt(event, false);
         }}
         onContextMenu={event => {
           event.preventDefault();
           clearHold();
-          if (panMode || suppressClick(event)) return;
+          if (targetMode || panMode || suppressClick(event)) return;
           if (!event.clientX && !event.clientY) selectCursor(true);
           else selectAt(event, true);
         }}
@@ -528,7 +586,7 @@ export default function TacticalMap({
           }} />
           {onTileContext && <>
             <span className="cqb-map__separator" aria-hidden="true" />
-            <MapButton title="打开路径操作菜单" icon="action" disabled={disabled || !pickable(cursor)} onClick={() => selectCursor(true)} />
+            <MapButton title="打开路径操作菜单" icon="action" disabled={disabled || Boolean(targetMode) || !pickable(cursor)} onClick={() => selectCursor(true)} />
           </>}
         </div>
       </div>

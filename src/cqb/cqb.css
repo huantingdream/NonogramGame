@@ -270,6 +270,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
 .cqb-target-toast input { width: min(18vw, 100px); accent-color: var(--cqb-mint); }
 .cqb-target-toast .cqb-hud-button { min-height: 27px; min-width: 27px; padding: 2px; }
 .cqb-target-toast .cqb-hud-button svg { width: 16px; height: 16px; }
+.cqb-target-toast .cqb-target-confirm { padding-inline: 7px; }
 .cqb-plan-warning { border-color: #e08d7585; color: #ffbcaa; background: #301f25f7; pointer-events: none; }
 
 .cqb-radial {

@@ -1,4 +1,5 @@
 import { cellKey, tileAt } from './maps.js';
+import { isFirearm } from './attack-geometry.js';
 import {
   EPSILON, MAX_FUSE, MOVING_ATTACK_SPEED, QUICK_SIDEARM_TIME, TURN_SECONDS, WEAPON_SWITCH_TIME,
   attackRule, clamp, direction, loadoutRule, paceRule, point, specialRule, stanceRule, weaponRule,
@@ -53,7 +54,11 @@ function prepareAttack(map, unit, action, moving, edited = false) {
   const gear = weaponRule(weapon);
   const target = action.target;
   if (!rule || !gear) return { error: '请选择有效的攻击方式和装备。' };
-  if (!target || !tileAt(map, target.x, target.y)) return { error: '请选择地图中的攻击目标格。' };
+  const firearm = isFirearm(weapon);
+  const hasDirection = firearm && Number.isFinite(action.direction);
+  if (!hasDirection && (!target || !tileAt(map, target.x, target.y) || (firearm && action.targetMode === 'landing'))) {
+    return { error: firearm ? '请选择射击方向。' : '请选择地图中的攻击目标格。' };
+  }
 
   const melee = style === 'light' || style === 'heavy';
   if (melee !== (weapon === 'melee')) return { error: '近战武器使用轻击或重击。' };
@@ -68,7 +73,9 @@ function prepareAttack(map, unit, action, moving, edited = false) {
   const fuse = weapon === 'throwable' ? clamp(Number(action.fuse) || 0, 0, MAX_FUSE) : 0;
   const duration = rule.duration + fuse + (quickSidearm ? QUICK_SIDEARM_TIME : 0);
   return {
-    type: 'attack', style, weapon, target: point(target), fuse, quickSidearm, quickThrow, duration,
+    type: 'attack', style, weapon, stance: unit.stance,
+    ...(hasDirection ? { direction: action.direction } : { target: point(target) }),
+    fuse, quickSidearm, quickThrow, duration,
     windup: fuse + rule.duration * 0.65 + (quickSidearm ? QUICK_SIDEARM_TIME / 2 : 0),
   };
 }
@@ -213,7 +220,9 @@ function scheduleMove(map, unit, action, start, addIssue, options = {}) {
     ));
     attack.from = pointAlong(route, from, progressAt(Math.min(finalMoveOffset, attack.offset), speed, attacks));
     attack.to = pointAlong(route, from, progressAt(Math.min(finalMoveOffset, attack.offset + attack.duration), speed, attacks));
-    if (attack.routeAttack) attack.moving = attack.impact < final.end - EPSILON;
+    attack.origin = pointAlong(route, from, progressAt(Math.min(finalMoveOffset, attack.impact - start), speed, attacks));
+    attack.movingAtImpact = attack.impact < final.end - EPSILON;
+    if (attack.routeAttack) attack.moving = attack.movingAtImpact;
   }
 
   if (!reached.length && !options.preview) {
@@ -348,9 +357,9 @@ export function compilePlan(match, unitId, draft = {}) {
       case 'attack': {
         const attack = prepareAttack(map, projected, action, false, edited);
         if (attack.error) addIssue(attack.error);
-        else if (append({ ...attack, impact: time + attack.windup }, attack.duration)) {
+        else if (append({ ...attack, origin: point(projected), movingAtImpact: false, impact: time + attack.windup }, attack.duration)) {
           spendAmmo(projected, attack);
-          projected.facing = direction(projected, attack.target);
+          projected.facing = attack.direction ?? direction(projected, attack.target);
           if (attack.style === 'aimed') projected.aimed = true;
         }
         break;

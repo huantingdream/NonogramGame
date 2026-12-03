@@ -1,4 +1,5 @@
 import { MAPS, cellKey, tileAt } from './maps.js';
+import { attackSpread, isFirearm, offsetPoint, rangedPoint, throwPlacement, traceGun, THROW_RADIUS, THROW_TIMER } from './attack-geometry.js';
 import { compilePlan, coverOptions, findPath, positionOnMove } from './plan.js';
 import {
   EPSILON, LOADOUTS, TURN_SECONDS, attackRule, clamp, direction, distance, freshAmmo, loadoutRule,
@@ -13,8 +14,6 @@ export { visibilityFor } from './vision.js';
 
 const UNIT_COUNT = 6;
 const FRAME_STEP = 0.1;
-const THROW_TIMER = 2.8;
-const THROW_RADIUS = 1.68;
 const BOT_NAMES = ['澄空', '蓝隼', '鹤羽', '白桦', '橘波', '夜航'];
 
 function randomGenerator(seed) {
@@ -255,13 +254,10 @@ function coveredFrom(unit, source) {
   return unit.cover.type === 'full' ? 0.44 : 0.64;
 }
 
-function scatterPoint(map, aimed, spread, random) {
+function scatterOffset(spread, random) {
   const angle = random() * Math.PI * 2;
-  const offset = Math.sqrt(random()) * spread;
-  return {
-    x: clamp(aimed.x + Math.cos(angle) * offset, 0, map.width - 1),
-    y: clamp(aimed.y + Math.sin(angle) * offset, 0, map.height - 1),
-  };
+  const radius = Math.sqrt(random()) * spread;
+  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
 }
 
 function executeAttack(match, units, unit, attack, time, events, damage, projectiles, random) {
@@ -270,39 +266,42 @@ function executeAttack(match, units, unit, attack, time, events, damage, project
   if (attack.weapon !== unit.weapon && !attack.quickSidearm && !attack.quickThrow) return;
   if (gear.magazine) unit.ammo[attack.weapon] -= 1;
   const from = point(unit);
-  const angle = direction(from, attack.target);
+  const angle = attack.direction ?? direction(from, attack.target);
   if (!unit.moving) unit.facing = angle;
-  const limit = Math.min(gear.range, distance(from, attack.target));
-  const aimed = { x: from.x + Math.cos(angle) * limit, y: from.y + Math.sin(angle) * limit };
   const style = attackRule(attack.style);
-  const postureSpread = unit.stance === 'stand' ? 1 : unit.stance === 'crouch' ? 0.84 : 0.66;
-  const to = scatterPoint(match.map, aimed, style.spread * postureSpread * (attack.moving ? 1.18 : 1), random);
+  const offset = scatterOffset(attackSpread(attack.style, unit.stance, attack.moving), random);
   const event = {
-    time, sourceId: unit.id, team: unit.team, from, to, weapon: attack.weapon, style: attack.style,
+    time, sourceId: unit.id, team: unit.team, from, weapon: attack.weapon, style: attack.style,
     quickSidearm: attack.quickSidearm, moving: attack.moving === true,
   };
 
   if (attack.weapon === 'throwable') {
     unit.throwCooldown = 3;
+    const { to, flight } = throwPlacement(match.map, from, attack.target, gear.range, offset);
     const jitter = attack.quickThrow ? random() : 0;
-    const flight = 0.32 + distance(from, to) * 0.05;
     const fuse = Math.max(flight, THROW_TIMER - attack.fuse - jitter);
-    const landed = tileAt(match.map, Math.round(to.x), Math.round(to.y));
-    if (landed?.type !== 'floor') {
-      const nearby = match.map.tiles.filter((tile) => tile.type === 'floor' && distance(tile, to) <= 1.6);
-      nearby.sort((a, b) => distance(a, to) - distance(b, to));
-      if (nearby[0]) Object.assign(to, point(nearby[0]));
-    }
-    projectiles.push({ ...event, damage: gear.damage * style.power, burstAt: time + fuse });
-    events.push({ ...event, type: 'throw', fuse, flight, cook: attack.fuse, jitter });
+    const projectileId = `${match.round}:${unit.id}:${time}`;
+    const thrown = { ...event, to, type: 'throw', projectileId, fuse, flight, cook: attack.fuse, jitter };
+    projectiles.push({ ...thrown, damage: gear.damage * style.power, burstAt: time + fuse });
+    events.push(thrown);
     recordSound(events, unit, 'throw', 3.2, time, from);
     return;
   }
 
-  const candidates = units.filter((target) => target.team !== unit.team && target.hp > 0 && canAttack(match.map, unit, target, attack.weapon));
-  candidates.sort((a, b) => distance(a, to) - distance(b, to));
-  const target = candidates.find((candidate) => distance(candidate, to) <= (attack.weapon === 'melee' ? 0.85 : 0.70));
-  events.push({ ...event, type: 'attack', targetId: target?.id });
+  let target;
+  if (isFirearm(attack.weapon)) {
+    const scattered = Math.atan2(Math.sin(angle) * gear.range + offset.y, Math.cos(angle) * gear.range + offset.x);
+    const trace = traceGun(match.map, unit, scattered, gear.range, units);
+    target = units.find(candidate => candidate.id === trace.targetId);
+    events.push({ ...event, ...trace, type: 'attack', stance: unit.stance, elevation: unit.elevation });
+  } else {
+    const to = offsetPoint(match.map, rangedPoint(from, attack.target, gear.range), offset);
+    const candidates = units.filter(candidate => candidate.team !== unit.team && candidate.hp > 0
+      && canAttack(match.map, unit, candidate, attack.weapon));
+    candidates.sort((a, b) => distance(a, to) - distance(b, to));
+    target = candidates.find(candidate => distance(candidate, to) <= .85);
+    events.push({ ...event, to, type: 'attack', targetId: target?.id });
+  }
   recordSound(events, unit, 'attack', attack.weapon === 'melee' ? 2 : 7.2, time, from);
   if (target) {
     damage.push({ ...event, targetId: target.id, to: point(target), damage: gear.damage * style.power * coveredFrom(target, from) });
@@ -310,8 +309,8 @@ function executeAttack(match, units, unit, attack, time, events, damage, project
 }
 
 function burstProjectile(match, units, projectile, time, events, damage) {
-  const { to, sourceId, team, weapon, style } = projectile;
-  const event = { time, sourceId, team, weapon, style, from: to, to };
+  const { to, sourceId, team, weapon, style, projectileId } = projectile;
+  const event = { time, sourceId, team, weapon, style, from: to, to, projectileId, radius: THROW_RADIUS };
   events.push({ ...event, type: 'burst' });
   recordSound(events, projectile, 'burst', 9.0, time, to);
   for (const target of units) {
@@ -417,7 +416,7 @@ function startNextRound(match, units, random) {
 }
 
 export function resolveRound(match, drafts = {}) {
-  if (match.outcome) return { next: match, frames: [], events: [] };
+  if (match.outcome) return { next: match, frames: [], events: [], projectiles: [] };
   const random = randomGenerator(`${match.seed}:${match.map.id}:${match.round}`);
   const { moves, orders, arrivals } = schedule(match, drafts, random);
   const units = match.units.map(runtimeUnit);
@@ -426,7 +425,8 @@ export function resolveRound(match, drafts = {}) {
   const motion = movementState(moves, units);
   const observations = createObservations(units, match.observations);
   const scores = { ...match.scores };
-  const projectiles = match.projectiles.map((projectile) => ({ ...projectile }));
+  const carriedProjectiles = match.projectiles.map((projectile) => ({ ...projectile }));
+  const projectiles = [...carriedProjectiles];
   const frames = [];
   const events = [];
   let orderIndex = 0;
@@ -464,7 +464,9 @@ export function resolveRound(match, drafts = {}) {
   const next = {
     ...match, round: outcome ? match.round : match.round + 1, scores, observations, outcome,
     units: outcome ? units : startNextRound(match, units, random),
-    projectiles: outcome ? [] : projectiles.map((projectile) => ({ ...projectile, burstAt: projectile.burstAt - TURN_SECONDS })),
+    projectiles: outcome ? [] : projectiles.map(projectile => ({
+      ...projectile, time: projectile.time - TURN_SECONDS, burstAt: projectile.burstAt - TURN_SECONDS,
+    })),
   };
-  return { next, frames, events };
+  return { next, frames, events, projectiles: carriedProjectiles };
 }

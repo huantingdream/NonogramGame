@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { MAPS, tileAt } from '../src/cqb/maps.js';
+import { makeTacticalCamera } from '../src/cqb/tactical-world.js';
 
 const base = new URL(process.env.GAME_BASE_URL || 'http://127.0.0.1:7100/');
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), 'Use a local test server');
@@ -21,6 +22,16 @@ async function clearPlan(page) {
   await page.getByRole('button', { name: '添加行动', exact: true }).click();
   await choose(page, '其他');
   await choose(page, '清空');
+}
+
+async function mapPointer(field, surface, x, y) {
+  const bounds = await surface.boundingBox();
+  const [angle, tilt, centerX, centerY] = await Promise.all(['angle', 'tilt', 'x', 'y'].map(async key =>
+    Number(await field.getAttribute(`data-cqb-camera-${key}`))));
+  const rig = makeTacticalCamera(MAPS[0]);
+  rig.frame(bounds.width, bounds.height, angle, 1.56, { x: centerX, y: centerY }, tilt);
+  const screen = rig.project(x, y, 0, bounds.width, bounds.height);
+  return [screen.x + bounds.x, screen.y + bounds.y];
 }
 
 async function testDesktop(browser) {
@@ -95,14 +106,23 @@ async function testDesktop(browser) {
     await map.press('Shift+F10');
     await choose(page, '攻击');
     await choose(page, '快速攻击');
-    await page.getByRole('status').filter({ hasText: '选取攻击目标' }).waitFor();
-    await goToCell(map, 0, 3);
+    await page.getByRole('status').filter({ hasText: '选取射击方向' }).waitFor();
+    await field.and(page.locator('[data-cqb-attack-preview="firearm"]')).waitFor();
+    const direction = () => field.getAttribute('data-cqb-aim-direction');
+    const previewOrigin = () => Promise.all(['x', 'y'].map(axis => field.getAttribute(`data-cqb-aim-${axis}`)));
+    const initialAim = await direction();
+    await map.press('ArrowLeft');
+    assert.notEqual(await direction(), initialAim);
     await map.press('Enter');
     const attack = page.getByTestId('cqb-move-attack');
     await attack.waitFor();
     const before = await attack.getAttribute('aria-label');
+    const lockedDirection = await direction();
+    const firstOrigin = await previewOrigin();
     await attack.press('ArrowLeft');
     assert.notEqual(await attack.getAttribute('aria-label'), before);
+    assert.equal(await direction(), lockedDirection);
+    assert.notDeepEqual(await previewOrigin(), firstOrigin);
     await attack.press('Shift+F10');
     await choose(page, '攻击');
     await choose(page, '标准攻击');
@@ -117,12 +137,17 @@ async function testDesktop(browser) {
     await page.locator('[data-wait-gap]').click();
     await choose(page, '攻击');
     await choose(page, '快速攻击');
-    await goToCell(map, 1, 4);
-    await map.press('Enter');
+    const firstPoint = await mapPointer(field, map, 1.08, 4.01);
+    const secondPoint = await mapPointer(field, map, 1.34, 4.23);
+    await page.mouse.move(...firstPoint);
+    const firstAngle = await direction();
+    await page.mouse.move(...secondPoint);
+    assert.notEqual(await direction(), firstAngle, 'aim changes inside a single map cell');
+    await page.mouse.click(...secondPoint);
     const shot = page.locator('.cqb-command-track:not(.is-motion) [data-segment-type="attack"]');
     assert.equal(Number(await shot.getAttribute('data-start')), arrival);
     await shot.dblclick();
-    await page.getByRole('status').filter({ hasText: '选取攻击目标' }).waitFor();
+    await page.getByRole('status').filter({ hasText: '选取射击方向' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await shot.getAttribute('data-invalid'), null);
 
@@ -170,7 +195,6 @@ async function testDesktop(browser) {
     await page.mouse.click(geometry.x + geometry.width * 0.92, geometry.y + 30, { button: 'right' });
     await choose(page, '攻击');
     await choose(page, '瞄准攻击');
-    await goToCell(map, 1, 2);
     await map.press('Enter');
     const aimed = page.locator('[data-segment-type="attack"]').filter({ has: page.locator('svg') });
     assert.equal(await aimed.getAttribute('data-invalid'), 'true');
@@ -271,12 +295,98 @@ async function testEditor(browser) {
   }
 }
 
+async function testFallbackAttacks(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  try {
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : getContext.call(this, type, ...args);
+      };
+      const getRandomValues = Crypto.prototype.getRandomValues;
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) { array[0] = 123; return array; }
+        return getRandomValues.call(this, array);
+      };
+    });
+    await page.goto(new URL('/cqb/', base).href);
+    await page.getByTestId('cqb-start').tap();
+    const map = page.getByTestId('cqb-map');
+    const field = page.locator('.cqb-map[data-free-camera][data-cqb-renderer="canvas"]');
+    await field.waitFor();
+    await page.getByRole('button', { name: '添加行动', exact: true }).tap();
+    await choose(page, '攻击');
+    await choose(page, '快速攻击');
+    await page.getByRole('status').filter({ hasText: '选取射击方向' }).waitFor();
+    const beforeAim = await field.getAttribute('data-cqb-aim-direction');
+    const point = await mapPointer(field, map, 1.35, 3.25);
+    await page.touchscreen.tap(...point);
+    const confirm = page.getByRole('button', { name: '确认攻击' });
+    await confirm.waitFor();
+    assert.notEqual(await field.getAttribute('data-cqb-aim-direction'), beforeAim);
+    assert.equal(await field.getAttribute('data-cqb-target-mode'), 'direction');
+    await confirm.tap();
+    assert.equal(await field.getAttribute('data-cqb-target-mode'), null);
+
+    const scale = page.locator('.cqb-command-scale');
+    const geometry = await scale.boundingBox();
+    await page.mouse.click(geometry.x + geometry.width * .8, geometry.y + 25, { button: 'right' });
+    await choose(page, '攻击');
+    await choose(page, '快抛');
+    await page.getByRole('status').filter({ hasText: '选取投掷落点' }).waitFor();
+    const landing = await mapPointer(field, map, 0, 3);
+    await page.touchscreen.tap(...landing);
+    assert.equal(await field.getAttribute('data-cqb-attack-preview'), 'throw');
+    assert.equal(await field.getAttribute('data-cqb-landing-y'), '3');
+    const throwable = page.getByRole('button', { name: /投掷 .* 秒/ });
+    const startup = page.getByRole('slider', { name: '投掷物预启动时间' });
+    const previousEnd = Number(await throwable.getAttribute('data-end'));
+    await startup.fill('0.1');
+    assert.ok(Math.abs(Number(await throwable.getAttribute('data-end')) - previousEnd - .1) < .001);
+    await confirm.tap();
+    await throwable.dblclick();
+    await startup.fill('0.3');
+    await page.getByRole('button', { name: '取消选取' }).tap();
+    assert.ok(Math.abs(Number(await throwable.getAttribute('data-end')) - previousEnd - .1) < .001);
+
+    const slider = page.getByRole('slider', { name: '回放进度' });
+    const startReplay = async () => {
+      await page.getByTestId('cqb-plan-submit').tap();
+      await slider.waitFor();
+      await page.getByRole('button', { name: '暂停回放' }).tap();
+    };
+    await startReplay();
+    await slider.fill('4.65');
+    assert.equal(await field.getAttribute('data-cqb-projectile-phase'), 'flying');
+    await slider.fill('5');
+    assert.equal(await field.getAttribute('data-cqb-projectile-phase'), 'landed');
+    await page.getByTestId('cqb-skip-replay').tap();
+    assert.equal(await field.getAttribute('data-cqb-projectile-phase'), 'landed');
+    await startReplay();
+    assert.equal(await field.getAttribute('data-cqb-projectile-phase'), 'landed');
+    let burst = false;
+    for (const time of [1.3, 1.5, 1.7, 1.9, 2.1, 2.3, 2.5]) {
+      await slider.fill(String(time));
+      if (await field.getAttribute('data-cqb-burst')) { burst = true; break; }
+    }
+    assert.ok(burst, 'the carried projectile explodes in the next round');
+    await slider.fill('0');
+    assert.equal(await field.getAttribute('data-cqb-projectile-phase'), 'landed');
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 try {
   await testDesktop(browser);
   await testMobile(browser);
   await testEditor(browser);
-  console.log('PASS: CQB lobby navigation, camera controls, route and timeline editing, round replay, map editor, and mobile handoffs');
+  await testFallbackAttacks(browser);
+  console.log('PASS: CQB navigation, timeline, free aim, touch confirmation, Canvas effects, cross-round projectiles, and map editor');
 } finally {
   await browser.close();
 }

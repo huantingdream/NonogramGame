@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   MAPS, TURN_SECONDS, compilePlan, createMatch, resolveRound, tileAt, visibilityFor,
 } from '../src/cqb/engine.js';
+import { firstObstruction } from '../src/cqb/vision.js';
 
 const round = (match, first = [], second = []) => resolveRound(match, {
   'unit-1': { actions: first }, 'unit-2': { actions: second },
@@ -23,6 +24,15 @@ function fixture(first = { x: 1, y: 2 }, second = { x: 3, y: 2 }, obstacles = []
     units: [{ ...match.units[0], ...first }, { ...match.units[1], ...second }],
   };
 }
+
+test('a segment ending exactly on a grid corner cannot hit a tile beyond its endpoint', () => {
+  const source = { x: 2, y: 2 };
+  const destination = { x: 1.5, y: 2.5 };
+  const { map } = fixture(source, undefined, [{ x: 1, y: 3, type: 'wall' }]);
+  assert.equal(firstObstruction(map, source, destination, 1, 1), null);
+  const withWall = fixture(source, undefined, [{ x: 2, y: 3, type: 'wall' }]).map;
+  assert.equal(firstObstruction(withWall, source, destination, 1, 1)?.time, 1);
+});
 
 test('seeded team and free-for-all deployments assign distinct cells and support up to four local players', () => {
   for (const map of MAPS) {
@@ -111,6 +121,63 @@ test('full obstacles block sightings and lost contacts last two further rounds',
   assert.equal(visibilityFor(match, 'unit-1').memory.length, 0);
 });
 
+test('directional gunfire spares allies and hits the first enemy before terrain', () => {
+  const match = fixture({ x: 1, y: 2 }, { x: 4, y: 2 }, [{ x: 8, y: 2, type: 'wall' }]);
+  const [shooter, nearbyEnemy] = match.units;
+  const ally = { ...shooter, id: 'unit-3', x: 2 };
+  const distantEnemy = { ...nearbyEnemy, id: 'unit-4', x: 6 };
+  match.units = [shooter, ally, distantEnemy, nearbyEnemy];
+  const attack = { type: 'attack', style: 'aimed', direction: 0 };
+  const playback = round(match, [attack]);
+  const shot = playback.events.find(event => event.type === 'attack');
+  assert.equal(shot.targetId, nearbyEnemy.id);
+  assert.equal(shot.blocked, false);
+  assert.ok(shot.to.x < nearbyEnemy.x);
+  assert.ok(Math.abs(shot.terrainTo.x - 7.5) < 1e-6);
+  assert.equal(shot.terrainBlocked, true);
+  assert.deepEqual(playback.events.filter(event => event.type === 'hit').map(event => event.targetId), [nearbyEnemy.id]);
+  assert.equal(playback.next.units[0].ammo.primary, shooter.ammo.primary - 1);
+
+  const shielded = fixture(shooter, nearbyEnemy, [{ x: 3, y: 2, type: 'wall' }]);
+  const stopped = round(shielded, [attack]);
+  const wallHit = stopped.events.find(event => event.type === 'attack');
+  assert.equal(wallHit.blocked, true);
+  assert.equal(wallHit.targetId, undefined);
+  assert.ok(Math.abs(wallHit.to.x - 2.5) < 1e-6);
+  assert.equal(stopped.events.some(event => event.type === 'hit'), false);
+});
+
+test('directional gunfire respects posture at half cover', () => {
+  const low = fixture({ x: 1, y: 2, stance: 'crouch' }, { x: 5, y: 2 }, [{ x: 3, y: 2, type: 'half' }]);
+  const shot = { type: 'attack', style: 'aimed', direction: 0 };
+  assert.equal(round(low, [shot]).events.find(event => event.type === 'attack').blocked, true);
+  const standing = { ...low, units: [{ ...low.units[0], stance: 'stand' }, low.units[1]] };
+  assert.equal(round(standing, [shot]).events.find(event => event.type === 'attack').targetId, 'unit-2');
+});
+
+test('moving gun actions retain their direction and expose their projected release point when retimed', () => {
+  const match = fixture(undefined, { x: 9, y: 4 });
+  const direction = Math.PI / 5;
+  const move = { id: 'route', type: 'move', x: 6, y: 2, pace: 'run' };
+  const draft = offset => ({ actions: [{ ...move, attacks: [{ id: 'shot', offset, direction }] }] });
+  const before = compilePlan(match, 'unit-1', draft(.2));
+  const after = compilePlan(match, 'unit-1', draft(1.2));
+  assert.ok(before.valid && after.valid);
+  const early = before.segments[0].attacks[0];
+  const late = after.segments[0].attacks[0];
+  assert.equal(early.direction, direction);
+  assert.equal(late.direction, direction);
+  assert.ok(late.origin.x > early.origin.x);
+  assert.ok(late.origin.x > late.from.x && late.origin.x < late.to.x);
+  const shot = resolveRound(match, { 'unit-1': draft(1.2) }).events.find(event => event.type === 'attack');
+  assert.ok(Math.abs(shot.from.x - late.origin.x) < 1e-6);
+  assert.ok(shot.terrainTo.y > shot.from.y);
+
+  const legacy = { type: 'attack', target: { x: 6, y: 2 } };
+  assert.equal(compilePlan(match, 'unit-1', { actions: [legacy] }).valid, true);
+  assert.equal(compilePlan(match, 'unit-1', { actions: [{ ...legacy, targetMode: 'landing' }] }).valid, false);
+});
+
 test('fast sidearm preserves the primary and a delayed throw persists into the next round', () => {
   const match = fixture({ x: 1, y: 2, ammo: { primary: 0, sidearm: 4, throwable: 1 } });
   const target = { x: 3, y: 2 };
@@ -127,9 +194,19 @@ test('fast sidearm preserves the primary and a delayed throw persists into the n
   assert.equal(playback.events.filter(({ type }) => type === 'throw').length, 1);
   assert.equal(playback.events.filter(({ type }) => type === 'burst').length, 0);
   assert.equal(playback.next.projectiles.length, 1);
+  assert.deepEqual(playback.projectiles, []);
+  const thrown = playback.events.find(event => event.type === 'throw');
   const nextPlayback = round(playback.next);
   assert.equal(nextPlayback.events.filter(({ type }) => type === 'burst').length, 1);
   assert.equal(nextPlayback.next.projectiles.length, 0);
+  const carried = nextPlayback.projectiles[0];
+  assert.equal(carried.projectileId, thrown.projectileId);
+  assert.equal(carried.time, thrown.time - TURN_SECONDS);
+  assert.equal(carried.flight, thrown.flight);
+  assert.deepEqual(carried.to, thrown.to);
+  const burst = nextPlayback.events.find(event => event.type === 'burst');
+  assert.equal(burst.projectileId, thrown.projectileId);
+  assert.equal(burst.time, carried.burstAt);
 });
 
 test('simultaneous attacks resolve together and defeated players return at the next deployment', () => {

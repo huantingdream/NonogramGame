@@ -1,7 +1,7 @@
 import { cellKey, tileAt } from './maps.js';
 import { EPSILON, distance, loadoutRule, stanceRule } from './rules.js';
 
-export function clearLine(map, from, to, startHeight, endHeight) {
+export function firstObstruction(map, from, to, startHeight, endHeight, ignoreDestination = false) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const stepX = Math.sign(dx);
@@ -15,33 +15,43 @@ export function clearLine(map, from, to, startHeight, endHeight) {
   let timeX = dx ? Math.abs((x + stepX * 0.5 - from.x) / dx) : Infinity;
   let timeY = dy ? Math.abs((y + stepY * 0.5 - from.y) / dy) : Infinity;
 
-  const blocked = (cx, cy, time) => {
-    if (cx === targetX && cy === targetY) return false;
+  function obstruction(cx, cy, time) {
+    if (ignoreDestination && cx === targetX && cy === targetY) return null;
     const tile = tileAt(map, cx, cy);
-    if (!tile || tile.type === 'wall' || tile.type === 'full') return true;
     const height = startHeight + (endHeight - startHeight) * time;
-    return tile.type === 'half' && height < 1.05;
-  };
+    return !tile || tile.type === 'wall' || tile.type === 'full' || (tile.type === 'half' && height < 1.05)
+      ? { time, tile }
+      : null;
+  }
 
   while (x !== targetX || y !== targetY) {
-    if (Math.abs(timeX - timeY) < EPSILON) {
-      if (blocked(x + stepX, y, timeX) && blocked(x, y + stepY, timeY)) return false;
+    const nextX = x === targetX ? Infinity : timeX;
+    const nextY = y === targetY ? Infinity : timeY;
+    let hit;
+    if (Math.abs(nextX - nextY) < EPSILON) {
+      const sideX = obstruction(x + stepX, y, timeX);
+      if (sideX && obstruction(x, y + stepY, timeY)) return sideX;
       x += stepX;
       y += stepY;
-      if (blocked(x, y, timeX)) return false;
+      hit = obstruction(x, y, timeX);
       timeX += stepTimeX;
       timeY += stepTimeY;
-    } else if (timeX < timeY) {
+    } else if (nextX < nextY) {
       x += stepX;
-      if (blocked(x, y, timeX)) return false;
+      hit = obstruction(x, y, timeX);
       timeX += stepTimeX;
     } else {
       y += stepY;
-      if (blocked(x, y, timeY)) return false;
+      hit = obstruction(x, y, timeY);
       timeY += stepTimeY;
     }
+    if (hit) return hit;
   }
-  return true;
+  return null;
+}
+
+export function clearLine(map, from, to, startHeight, endHeight) {
+  return !firstObstruction(map, from, to, startHeight, endHeight, true);
 }
 
 export function canSee(map, viewer, target) {

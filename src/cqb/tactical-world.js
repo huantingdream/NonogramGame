@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { interpolatePoint, makeEffects, makeSoundCues, soundRing } from './art/effects.js';
+import { drawAttackEffects, interpolatePoint, makeEffects, makeSoundCues, soundRing } from './art/effects.js';
 import { COLORS, DEFAULT_EDITOR_COLOR, FALLBACK_COLORS, SCENE_LIGHTS, sideColor, tileColor } from './art/palette.js';
 import { box, diamond, flat, lightDisc, mesh, primitiveGeometries, thinRing } from './art/primitives.js';
 import { makeActor, makeFloor, makeStructure, updateActor } from './art/procedural-models.js';
@@ -206,13 +206,24 @@ export function makeTacticalCamera(map) {
     camera.updateProjectionMatrix();
   }
 
-  function tileAt(clientX, clientY, bounds, units = []) {
+  function intersectGround(clientX, clientY, bounds) {
     if (!bounds.width || !bounds.height) return null;
     raycaster.setFromCamera(pointer.set(
       2 * (clientX - bounds.left) / bounds.width - 1,
       1 - 2 * (clientY - bounds.top) / bounds.height,
     ), camera);
-    if (!raycaster.ray.intersectPlane(plane, intersection)) return null;
+    return raycaster.ray.intersectPlane(plane, intersection);
+  }
+
+  function groundPoint(clientX, clientY, bounds) {
+    const ground = intersectGround(clientX, clientY, bounds);
+    if (!ground) return null;
+    const { x, z: y } = ground;
+    return x >= -.5 && x < map.width - .5 && y >= -.5 && y < map.height - .5 ? { x, y } : null;
+  }
+
+  function tileAt(clientX, clientY, bounds, units = []) {
+    if (!intersectGround(clientX, clientY, bounds)) return null;
     let x = Math.round(intersection.x);
     let y = Math.round(intersection.z);
     let closest = raycaster.ray.origin.distanceToSquared(intersection);
@@ -262,7 +273,7 @@ export function makeTacticalCamera(map) {
     }
     return best;
   }
-  return { camera, frame, tileAt, project, routeAt };
+  return { camera, frame, groundPoint, tileAt, project, routeAt };
 }
 
 export function makeTacticalScene(map, art) {
@@ -302,7 +313,7 @@ export function makeTacticalScene(map, art) {
     }
     floor.update(visibleCells);
     overlay({ ...snapshot, selectedCell: snapshot.pathOrigin || selected });
-    effects(snapshot.effects);
+    effects(snapshot.effects, snapshot.attackPreview);
     sounds(snapshot.soundCues);
   }
 
@@ -331,7 +342,7 @@ function cssColor(color) {
 export function drawFallback(context, camera, map, snapshot, width, height) {
   const {
     units = [], selectedUnitId, visibleCells, cursorCell, target, path = [], pathAttacks = [], memories = [],
-    effects = [], editorTiles = [], soundCues = [],
+    effects = [], editorTiles = [], soundCues = [], attackPreview,
   } = snapshot;
   const selected = units.find(unit => unit.id === selectedUnitId);
   const terrainHeight = ({ x, y }) => TILE_HEIGHT[map.tiles[y * map.width + x]?.type] ?? 0;
@@ -426,17 +437,7 @@ export function drawFallback(context, camera, map, snapshot, width, height) {
   if (target) {
     polygon(vertices(target.x, target.y, .26, terrainHeight(target) + .045), FALLBACK_COLORS.target, cssColor(COLORS.quick));
   }
-  for (const effect of effects) {
-    if (!effect.to) continue;
-    const age = Math.max(0, effect.age ?? 0);
-    if (effect.from && effect.type === 'attack' && age < .38) segment(project(effect.from.x, effect.from.y, .58), project(effect.to.x, effect.to.y, .42), FALLBACK_COLORS.projectile, 2);
-    if (effect.type === 'burst' && age < .78) polygon(vertices(effect.to.x, effect.to.y, .28 + age, .051), FALLBACK_COLORS.burst, cssColor(COLORS.quick));
-    if (effect.type === 'throw' && effect.from && age <= (effect.fuse ?? .7)) {
-      const fraction = Math.min(1, age / (effect.flight ?? .65));
-      const position = interpolatePoint(effect.from, effect.to, fraction);
-      polygon(vertices(position.x, position.y, .10, .45 - fraction * .35 + Math.sin(Math.PI * fraction) * 1.45), FALLBACK_COLORS.throwable);
-    }
-  }
+  drawAttackEffects(context, project, effects, attackPreview);
   for (const cue of soundCues) {
     const { radius, alpha, color } = soundRing(cue);
     if (!alpha) continue;

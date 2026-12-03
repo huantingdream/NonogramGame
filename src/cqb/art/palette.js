@@ -11,6 +11,15 @@ export const COLORS = {
 };
 const TEAM_COLORS = [0x67e2db, 0xf38c7e, 0xe3c382, 0xb3a3f5, 0x93d6a0, 0x91baf7];
 export const SOUND_COLORS = { step: 0x8ce5f1, attack: 0xffb96c, throw: 0xffcc90, burst: 0xf3a4d9 };
+export const ATTACK_COLORS = {
+  aim: 0xf9cf83,
+  throwPreview: 0xc6a8ff,
+  tracer: 0xc5fbf2,
+  flash: 0xffedbf,
+  strike: 0xffb575,
+  projectile: 0xffc878,
+  blast: 0xff8652,
+};
 export const DEFAULT_EDITOR_COLOR = 0x77e3e5;
 
 export const SCENE_LIGHTS = {
@@ -35,9 +44,6 @@ export const FALLBACK_COLORS = {
   ghost: '#ce9687',
   groundMark: '#274449',
   target: '#9e6c3d',
-  projectile: '#dafbf2',
-  burst: '#a06436',
-  throwable: '#ffd19a',
 };
 
 export function tileColor(tile) {

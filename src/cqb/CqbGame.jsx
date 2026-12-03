@@ -7,11 +7,14 @@ import RadialMenu from './RadialMenu.jsx';
 import MapEditor from './MapEditor.jsx';
 import { readCustomMaps, writeCustomMaps } from './map-editor.js';
 import { commandOptions } from './command-options.js';
+import { isFirearm } from './attack-geometry.js';
+import { makeAttackPreview, replayEffects, visibleProjectiles } from './attack-visuals.js';
 import {
   MAPS, LOADOUTS, TURN_SECONDS, MAX_FUSE,
   audibleSound, createMatch, compilePlan, coverOptions, specialTargets, visibilityFor, resolveRound
 } from './engine.js';
 import { durationOf } from './plan.js';
+import { direction as angleTo, EPSILON, point } from './rules.js';
 import { nearestRouteAttackStop, replaceWaitGap } from './timeline-edit.js';
 import './cqb.css';
 
@@ -21,7 +24,22 @@ const PHASE_LABELS = { planning: '规划', replay: '回放', handoff: '交接' }
 const slotValue = round => String(round).padStart(2, '0');
 const unitName = (unit, mode) => mode === 'team' ? (TEAM_NAMES[unit.team] ?? unit.name) : unit.name;
 const sameTile = (point, cell) => point?.x === cell.x && point?.y === cell.y;
-const targetInstructions = { attack: '选取攻击目标', special: '选取特殊移动的落点', cover: '选取相邻掩体' };
+const targetInstructions = {
+  direction: '选取射击方向', landing: '选取投掷落点', attack: '选取攻击目标',
+  special: '选取特殊移动的落点', cover: '选取相邻掩体',
+};
+
+const attackTargetMode = weapon => isFirearm(weapon) ? 'direction' : weapon === 'throwable' ? 'landing' : 'tile';
+
+function attackChoice(order, mode) {
+  if (mode === 'direction') return Number.isFinite(order?.direction) ? { direction: order.direction } : null;
+  return order?.target ? { target: order.target } : null;
+}
+
+function withAttackChoice(order, mode, choice) {
+  const { direction, target, targetMode, ...rest } = order;
+  return { ...rest, ...choice, ...(mode === 'landing' ? { targetMode: mode } : {}) };
+}
 
 function replayUnits(frame, upcoming, time) {
   if (!upcoming || !frame) return frame?.units;
@@ -33,23 +51,6 @@ function replayUnits(frame, upcoming, time) {
       ...unit, x: unit.x + (next.x - unit.x) * blend, y: unit.y + (next.y - unit.y) * blend,
       elevation: (unit.elevation ?? 0) + ((next.elevation ?? 0) - (unit.elevation ?? 0)) * blend,
     };
-  });
-}
-
-function replayEffects(replay, viewerId, frame, time) {
-  if (!frame) return [];
-  return replay.events.flatMap(event => {
-    if (event.type === 'sound') return [];
-    const age = time - event.time;
-    if (event.time > frame.time || age > (event.type === 'throw' ? event.flight + 0.20 : 0.42)) return [];
-    const observed = replay.frames.findLast(item => item.time <= event.time + 0.001)?.views?.[viewerId];
-    const sees = point => point && observed?.tiles.includes(`${Math.round(point.x)},${Math.round(point.y)}`);
-    const sourceSeen = event.sourceId === viewerId || sees(event.from) || observed?.visibleIds.includes(event.sourceId);
-    const targetSeen = event.targetId === viewerId || sees(event.to) || observed?.visibleIds.includes(event.targetId);
-    if (sourceSeen && targetSeen) return [{ ...event, age }];
-    if (event.sourceId === viewerId && ['attack', 'throw'].includes(event.type)) return [{ ...event, age }];
-    if (targetSeen && ['hit', 'down', 'burst'].includes(event.type)) return [{ ...event, from: event.to, age }];
-    return [];
   });
 }
 
@@ -145,6 +146,7 @@ function PlayGuide() {
     <ul>
       <li>点击地面定终点，按住 Shift 点击可接着加途经点。</li>
       <li>右键路径或时间条打开行动菜单。点击待命区可插入行动，拖动可调整时机。</li>
+      <li>枪械可用左右方向键调整瞄准，按住 Shift 微调。投掷物点选落点。</li>
       <li>按住鼠标中键旋转，WASD 在角色附近移动视角。用地图按钮回到角色。</li>
       <li>回放里的声波表示附近可听见的动静。最后看到的敌人位置保留两回合。</li>
     </ul>
@@ -186,6 +188,14 @@ function gearAt(viewer, plan, time) {
   };
 }
 
+function draftWithPendingAttack(draft, targeting, viewer) {
+  if (targeting?.mode !== 'direction' && targeting?.mode !== 'landing') return draft;
+  const { id, mode } = targeting;
+  const fallback = mode === 'direction' ? { direction: viewer.facing } : { target: point(viewer) };
+  return { ...draft, edits: draft.edits.map(order => order.id === id
+    ? withAttackChoice(order, mode, attackChoice(order, mode) ?? fallback) : order) };
+}
+
 function soundCuesAt(replay, frame, viewerId, map, time) {
   if (!frame) return [];
   const cues = new Map();
@@ -213,6 +223,7 @@ export default function CqbGame() {
   const [selectedId, setSelectedId] = useState(null);
   const [menu, setMenu] = useState(null);
   const [targeting, setTargeting] = useState(null);
+  const [aimInput, setAimInput] = useState(null);
   const [fuse, setFuse] = useState(0);
   const [replay, setReplay] = useState(null);
   const [time, setTime] = useState(0);
@@ -226,7 +237,8 @@ export default function CqbGame() {
   const maps = useMemo(() => [...MAPS, ...customMaps], [customMaps]);
   const draft = timelinePreview?.draft ?? drafts[activeId] ?? EMPTY_DRAFT;
   const viewer = match?.units.find(unit => unit.id === activeId) ?? match?.units[0];
-  const plan = useMemo(() => match && viewer ? compilePlan(match, viewer.id, draft) : null, [match, viewer, draft]);
+  const plan = useMemo(() => match && viewer
+    ? compilePlan(match, viewer.id, draftWithPendingAttack(draft, targeting, viewer)) : null, [match, viewer, draft, targeting]);
   const baseView = useMemo(() => match && viewer ? visibilityFor(match, viewer.id) : null, [match, viewer]);
   const isReplay = phase === 'replay';
   const planning = Boolean(match && !match.outcome && phase === 'planning');
@@ -237,7 +249,8 @@ export default function CqbGame() {
   const visibleUnits = (replayUnits(frame, replay?.frames[frameIndex + 1], time) ?? match?.units ?? [])
     .filter(unit => unit.id === viewer?.id || (view?.visibleIds ?? []).includes(unit.id));
   const visibleCells = useMemo(() => view?.tiles ? new Set(view.tiles) : undefined, [view]);
-  const effects = viewer && replay ? replayEffects(replay, viewer.id, frame, time) : [];
+  const effects = isReplay && viewer && replay ? replayEffects(replay, viewer.id, frame, time)
+    : visibleProjectiles(match?.projectiles, baseView, 0);
   const soundCues = viewer && replay ? soundCuesAt(replay, frame, viewer.id, match.map, time) : [];
   const path = useMemo(() => {
     if (!plan || !planning) return [];
@@ -254,6 +267,17 @@ export default function CqbGame() {
   const menuEntries = menu ? commandOptions(menu.level, {
     ...menuGear, equipment: menu.equipment, selected, selectedRoute: menu.anchor?.actionId ?? menu.routeId,
   }) : [];
+  const activeAttack = planning
+    ? plan.entries.find(entry => entry.id === (targeting?.id ?? selectedId) && entry.type === 'attack') : null;
+  const targetMode = targeting ? targeting.mode ?? 'tile' : undefined;
+  const aimMode = targetMode === 'direction' || targetMode === 'landing';
+  const attackWeapon = activeAttack?.weapon ?? targeting?.weapon;
+  const previewChoice = targeting ? aimInput : activeAttack && attackChoice(activeAttack, attackTargetMode(attackWeapon));
+  const attackOrigin = activeAttack && (activeAttack.origin
+    ?? plan.path.findLast(step => step.reachable && step.end <= activeAttack.start + EPSILON) ?? viewer);
+  const attackPreview = previewChoice && attackOrigin && (!activeAttack.invalid || aimMode)
+    ? makeAttackPreview(match.map, { ...viewer, ...point(attackOrigin), stance: activeAttack.stance ?? gearAt(viewer, plan, activeAttack.start).stance },
+      { ...activeAttack, ...previewChoice, weapon: attackWeapon }) : null;
   const nextId = () => String(++serial.current);
 
   useEffect(() => {
@@ -311,6 +335,7 @@ export default function CqbGame() {
       setSelectedId(previous?.id ?? null);
     }
     setTargeting(null);
+    setAimInput(null);
   }, [targeting, viewer]);
 
   useEffect(() => {
@@ -329,6 +354,7 @@ export default function CqbGame() {
     selectTime(null);
     setTimelinePreview(null);
     setTargeting(null);
+    setAimInput(null);
     closeMenu();
   }
 
@@ -374,9 +400,7 @@ export default function CqbGame() {
     if (!planning || timelinePreview) return;
     if (targeting) {
       if (targeting.cells && !targeting.cells.some(candidate => sameTile(candidate, cell))) return;
-      const target = { x: cell.x, y: cell.y };
-      patchEdit(targeting.id, edit => ({ ...edit, target, ...(targeting.throwable ? { fuse } : {}) }));
-      setTargeting(null);
+      confirmTarget({ target: point(cell) });
       return;
     }
     if (cell.type && cell.type !== 'floor') return;
@@ -396,6 +420,36 @@ export default function CqbGame() {
       };
     });
     selectTime(null);
+  }
+
+  function beginTargeting(state, initialChoice) {
+    setAimInput(initialChoice ?? (state.mode === 'direction' ? { direction: viewer.facing } : null));
+    setTargeting(state);
+  }
+
+  function confirmTarget(choice = aimInput) {
+    if (!targeting || !choice) return;
+    patchEdit(targeting.id, edit => targeting.type === 'attack'
+      ? { ...withAttackChoice(edit, targeting.mode, choice), ...(targeting.mode === 'landing' ? { fuse } : {}) }
+      : { ...edit, ...choice });
+    setTargeting(null);
+    setAimInput(null);
+  }
+
+  function aimAt(position, confirm) {
+    if (!aimMode || !attackOrigin) return;
+    if (targetMode === 'direction' && Math.hypot(position.x - attackOrigin.x, position.y - attackOrigin.y) <= EPSILON) return;
+    const choice = targetMode === 'direction' ? { direction: angleTo(attackOrigin, position) } : { target: point(position) };
+    if (confirm) confirmTarget(choice);
+    else setAimInput(current => current && (choice.target ? sameTile(current.target, choice.target) : current.direction === choice.direction)
+      ? current : choice);
+  }
+
+  function rotateAim(delta) {
+    setAimInput(current => {
+      const angle = (current?.direction ?? viewer.facing) + delta;
+      return { direction: Math.atan2(Math.sin(angle), Math.cos(angle)) };
+    });
   }
 
   function openMenu(point, level = 'main', extra = {}) {
@@ -463,13 +517,20 @@ export default function CqbGame() {
       entry.anchor = undefined;
       entry.at = plan.entries.find(item => item.id === id)?.start ?? entry.at;
     }
-    if (previous?.target) entry.target = previous.target;
+    const weapon = entry.weapon ?? menuGear.weapon;
+    const mode = entry.type === 'attack' ? attackTargetMode(weapon) : 'tile';
+    const previousWeapon = previous && (plan.entries.find(item => item.id === previous.id)?.weapon ?? previous.weapon ?? menuGear.weapon);
+    if (previous && (entry.type !== 'attack' || attackTargetMode(previousWeapon) === mode)) {
+      Object.assign(entry, attackChoice(previous, mode));
+    }
     const cells = targetOptions(entry);
     if (entry.target && cells && !cells.some(cell => sameTile(cell, entry.target))) delete entry.target;
-    const needsTarget = (entry.type === 'attack' || (entry.type === 'special' && cells?.length > 0) || cells?.length > 1) && !entry.target;
-    const weapon = entry.weapon ?? menuGear.weapon;
-    const throwable = entry.type === 'attack' && weapon === 'throwable';
-    if (throwable) entry.fuse = previous?.fuse ?? 0;
+    const needsTarget = (entry.type === 'attack' || (entry.type === 'special' && cells?.length > 0) || cells?.length > 1)
+      && !attackChoice(entry, mode);
+    if (mode === 'landing') {
+      entry.targetMode = mode;
+      entry.fuse = previous?.fuse ?? 0;
+    }
     updateDraft(current => {
       if (waitWindow) return replaceWaitGap(current, plan.entries, waitWindow, entry, durationOf({ ...entry, weapon }));
       return { ...current, edits: previous
@@ -480,7 +541,7 @@ export default function CqbGame() {
     if (needsTarget) {
       setFuse(entry.fuse ?? 0);
       const waitEdit = waitWindow ? { gap: waitWindow, entries: plan.entries, order: entry, weapon } : null;
-      setTargeting({ id, type: entry.type, throwable, inserting: true, previous, cells,
+      beginTargeting({ id, type: entry.type, mode, weapon, inserting: true, previous, cells,
         waitEdit, rollback: waitEdit ? draft : undefined });
     }
     closeMenu();
@@ -492,9 +553,10 @@ export default function CqbGame() {
     const entry = plan.entries.find(item => item.id === id);
     if (!previous || !entry) return;
     const weapon = entry.weapon ?? gearAt(viewer, plan, entry.start).weapon;
+    const mode = attackTargetMode(weapon);
     selectTime(entry.start, id);
     setFuse(previous.fuse ?? 0);
-    setTargeting({ id, type: 'attack', throwable: weapon === 'throwable', inserting: true, previous });
+    beginTargeting({ id, type: 'attack', mode, weapon, inserting: true, previous }, attackChoice(previous, mode));
     if (menu) closeMenu();
   }
 
@@ -527,7 +589,7 @@ export default function CqbGame() {
       }
       const cells = targetOptions(selected);
       if (cells?.length === 0) { closeMenu(); return; }
-      setTargeting({
+      beginTargeting({
         id: selected.id, type: selected.type, inserting: true, previous: selected,
         cells,
       });
@@ -651,17 +713,19 @@ export default function CqbGame() {
       <section className="cqb-field-map" aria-label="战术场地">
         <TacticalMap map={match.map} units={visibleUnits} selectedUnitId={viewer.id}
           visibleCells={visibleCells} memories={view?.memory} path={path} pathOrigin={viewer}
-          pathAttacks={pathAttacks} target={selectedTarget} effects={effects} soundCues={soundCues} time={time}
-          targetTiles={targeting?.cells}
+          pathAttacks={pathAttacks} target={attackPreview ? undefined : selectedTarget} effects={effects} soundCues={soundCues} time={time}
+          targetTiles={targeting?.cells} targetMode={targetMode} attackPreview={attackPreview}
+          attackLanding={attackPreview?.type === 'throw' ? previewChoice.target : undefined}
+          onAttackAim={aimAt} onAimRotate={rotateAim} onAttackConfirm={() => confirmTarget()}
           onTileSelect={selectTile} onTileContext={pathContext} disabled={isReplay}
-          freeCamera allowObstacles={targeting?.type === 'attack' || targeting?.type === 'cover'}/>
+          freeCamera allowObstacles={targeting?.type === 'cover' || (targeting?.type === 'attack' && targetMode !== 'landing')}/>
       </section>
       <CommandHud unit={displayUnit} loadout={LOADOUTS.find(item => item.id === viewer.loadoutId)}
         planning={planning} onStance={event => hudMenu(event, 'stance', { title: '切换姿态' })}
         onEquipment={(event, equipment) => hudMenu(event, 'equipment', { equipment, title: '装备' })}/>
       {planning && targeting && <div className="cqb-target-toast" role="status">
-        <span>{targetInstructions[targeting.type]}</span>
-        {targeting.throwable && <label>预启动
+        <span>{targetInstructions[targetMode] ?? targetInstructions[targeting.type]}</span>
+        {targetMode === 'landing' && <label>预启动
           <input type="range" min="0" max={MAX_FUSE} step="0.1" value={fuse} aria-label="投掷物预启动时间"
             onChange={event => {
               const value = Number(event.target.value);
@@ -674,6 +738,8 @@ export default function CqbGame() {
             }}/>
           <strong>{fuse.toFixed(1)} 秒</strong>
         </label>}
+        {aimMode && <button type="button" className="cqb-hud-button cqb-target-confirm" disabled={!aimInput}
+          onClick={() => confirmTarget()}>确认攻击</button>}
         <button type="button" className="cqb-hud-button" onClick={cancelTarget} aria-label="取消选取"><CommandIcon name="close"/></button>
       </div>}
       {planning && !targeting && plan.errors.length > 0 && <div className="cqb-plan-warning" role="status">{plan.errors[0]}</div>}
