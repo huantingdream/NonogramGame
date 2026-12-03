@@ -58,7 +58,16 @@ async function testDesktop(browser) {
     await page.mouse.move(955, 382, { steps: 4 });
     await page.mouse.up({ button: 'middle' });
     assert.notEqual(await field.getAttribute('data-cqb-camera-angle'), initialAngle);
-    for (let i = 0; i < 16; i++) await map.press('d');
+    await map.focus();
+    await page.keyboard.down('d');
+    await field.and(page.locator('[data-cqb-camera-detached]')).waitFor();
+    const angleWhilePanning = await field.getAttribute('data-cqb-camera-angle');
+    await page.mouse.move(860, 330);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(910, 350, { steps: 4 });
+    await page.mouse.up({ button: 'middle' });
+    await page.keyboard.up('d');
+    assert.notEqual(await field.getAttribute('data-cqb-camera-angle'), angleWhilePanning);
     const shifted = await cameraPosition();
     assert.notDeepEqual(shifted, origin);
     assert.ok(Math.hypot(shifted[0] - origin[0], shifted[1] - origin[1]) <= 7.01);
@@ -103,6 +112,42 @@ async function testDesktop(browser) {
 
     await goToCell(map, 0, 4);
     await map.press('Enter');
+    assert.equal(await movement.getAttribute('data-grid-count'), '3');
+    const arrival = Number(await movement.getAttribute('data-end'));
+    await page.locator('[data-wait-gap]').click();
+    await choose(page, '攻击');
+    await choose(page, '快速攻击');
+    await goToCell(map, 1, 4);
+    await map.press('Enter');
+    const shot = page.locator('.cqb-command-track:not(.is-motion) [data-segment-type="attack"]');
+    assert.equal(Number(await shot.getAttribute('data-start')), arrival);
+    await shot.dblclick();
+    await page.getByRole('status').filter({ hasText: '选取攻击目标' }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await shot.getAttribute('data-invalid'), null);
+
+    const scale = page.locator('.cqb-command-scale');
+    const dragWidth = (await scale.boundingBox()).width;
+    const shotBox = await shot.boundingBox();
+    const pointer = { x: shotBox.x + 6, y: shotBox.y + shotBox.height / 2 };
+    const trimRoute = async () => {
+      await page.mouse.move(pointer.x, pointer.y);
+      await page.mouse.down();
+      await page.mouse.move(pointer.x - dragWidth * (arrival / 3 + 0.15) / 5, pointer.y, { steps: 5 });
+      await page.waitForFunction(() => Number(document.querySelector('[data-segment-type="move"]')?.dataset.gridCount) < 3);
+    };
+    await trimRoute();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.equal(await movement.getAttribute('data-grid-count'), '3');
+    await trimRoute();
+    await page.mouse.up();
+    assert.ok(Number(await movement.getAttribute('data-grid-count')) < 3);
+    assert.equal(await shot.getAttribute('data-start'), await movement.getAttribute('data-end'));
+    await clearPlan(page);
+
+    await goToCell(map, 0, 4);
+    await map.press('Enter');
     const durationBeforePace = Number.parseFloat(await page.getByTestId('cqb-duration').textContent());
     await goToCell(map, 0, 2);
     await map.press('Shift+F10');
@@ -121,7 +166,6 @@ async function testDesktop(browser) {
 
     await goToCell(map, 11, 8);
     await map.press('Enter');
-    const scale = page.locator('.cqb-command-scale');
     const geometry = await scale.boundingBox();
     await page.mouse.click(geometry.x + geometry.width * 0.92, geometry.y + 30, { button: 'right' });
     await choose(page, '攻击');
@@ -232,7 +276,7 @@ try {
   await testDesktop(browser);
   await testMobile(browser);
   await testEditor(browser);
-  console.log('PASS: CQB full-screen camera, waypoint and radial editing, invalid timeline drag, special replay, local map editor, and mobile handoffs');
+  console.log('PASS: CQB lobby navigation, camera controls, route and timeline editing, round replay, map editor, and mobile handoffs');
 } finally {
   await browser.close();
 }

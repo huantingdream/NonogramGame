@@ -3,6 +3,7 @@ import { Account, AccountButton } from './components/Account.jsx';
 import { ArcadeIcon } from './components/ArcadeIcon.jsx';
 import { readRecentGames } from './core/recent-games.js';
 import { initTheme } from './core/theme.js';
+import { CQB_ART, cqbArtUrl } from './cqb/art/catalog.js';
 import { catalog } from './games/catalog.js';
 import { useJianghuPreview } from './jianghu/useJianghuPreview.js';
 import './styles/lobby.css';
@@ -71,7 +72,7 @@ export default function Lobby() {
           <span className="lobby-duel-action">去切磋 <ArcadeIcon name="chevron"/></span>
         </a>
         <a className="lobby-duel lobby-cqb" href="/cqb/">
-          <img src="/assets/cqb/cover.webp" width="920" height="340" alt="" loading="lazy"/>
+          <img src={cqbArtUrl(CQB_ART.cover.file)} width={CQB_ART.cover.width} height={CQB_ART.cover.height} alt="" loading="lazy"/>
           <div className="lobby-duel-copy">
             <h2>交界行动</h2>
             <p>3D 回合战术 · 编排 5 秒行动，同步回放</p>

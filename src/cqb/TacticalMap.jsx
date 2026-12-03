@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ACESFilmicToneMapping, WebGLRenderer } from 'three';
 import { clamp } from './rules.js';
+import { loadCqbSceneArt } from './art/scene-assets.js';
+import { VIEWPORT_CLEAR } from './art/palette.js';
+import CqbIcon from './art/icons.jsx';
 import { DEFAULT_TILT, cellKey, drawFallback, makeTacticalCamera, makeTacticalScene } from './tactical-world.js';
 import './tactical-map.css';
 
@@ -50,24 +53,26 @@ function useCameraKeys(enabled, panel, controls, setView, clearHover) {
     let frame = 0;
     let previous = 0;
 
-    function pan(right, up, distance) {
-      const length = Math.hypot(right, up);
-      if (!length) return;
-      const { anchor, map, following } = controls.current;
-      setView(view => offsetCamera(view, right * distance / length, up * distance / length, anchor, map, following));
-    }
-
-    function tick(time) {
+    function advance(time) {
+      const elapsed = Math.min((time - previous) / 1000, .05);
+      previous = time;
+      if (!elapsed || !pressed.size) return;
       let right = 0;
       let up = 0;
       for (const key of pressed) {
         right += PAN_KEYS[key][0];
         up += PAN_KEYS[key][1];
       }
-      const elapsed = previous ? Math.min((time - previous) / 1000, .05) : 0;
-      previous = time;
-      if (elapsed) pan(right, up, elapsed * PAN_SPEED);
-      frame = pressed.size ? requestAnimationFrame(tick) : 0;
+      const length = Math.hypot(right, up);
+      if (!length) return;
+      const distance = elapsed * PAN_SPEED / length;
+      const { anchor, map, following } = controls.current;
+      setView(view => offsetCamera(view, right * distance, up * distance, anchor, map, following));
+    }
+
+    function tick() {
+      advance(performance.now());
+      frame = requestAnimationFrame(tick);
     }
 
     function keyDown(event) {
@@ -78,17 +83,20 @@ function useCameraKeys(enabled, panel, controls, setView, clearHover) {
       if (!panel.current?.isConnected) return;
       event.preventDefault();
       if (pressed.has(key)) return;
+      advance(performance.now());
       pressed.add(key);
       if (!frame) {
-        previous = 0;
         clearHover(null);
         frame = requestAnimationFrame(tick);
-        pan(...PAN_KEYS[key], .52);
       }
     }
 
     function keyUp(event) {
-      pressed.delete(event.key.toLowerCase());
+      const key = event.key.toLowerCase();
+      if (!pressed.has(key)) return;
+      advance(performance.now());
+      pressed.delete(key);
+      if (!pressed.size) reset();
     }
 
     function reset() {
@@ -129,6 +137,8 @@ function useTacticalDisplay(map, snapshot, view, host) {
     let rig;
     let rigMap;
     let sceneMap;
+    let sceneArt;
+    let currentArt;
     let gl;
     let renderer;
     let world;
@@ -138,11 +148,12 @@ function useTacticalDisplay(map, snapshot, view, host) {
     let ratio = 1;
     let frameId = 0;
     let useGL = false;
+    let active = true;
     try {
       gl = webgl.getContext('webgl2', { antialias: true, alpha: true });
       if (gl) {
         renderer = new WebGLRenderer({ canvas: webgl, context: gl, alpha: true });
-        renderer.setClearColor(0x10191e, 0);
+        renderer.setClearColor(VIEWPORT_CLEAR, 0);
         renderer.toneMapping = ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.02;
         useGL = true;
@@ -174,10 +185,11 @@ function useTacticalDisplay(map, snapshot, view, host) {
       const { map: currentMap, snapshot: details } = latest.current;
       const camera = applyCamera();
       if (useGL) {
-        if (sceneMap !== currentMap) {
+        if (sceneMap !== currentMap || currentArt !== sceneArt) {
           world?.dispose();
-          world = makeTacticalScene(currentMap);
+          world = makeTacticalScene(currentMap, sceneArt);
           sceneMap = currentMap;
+          currentArt = sceneArt;
         }
         world.update(details, camera.camera);
         renderer.render(world.scene, camera.camera);
@@ -191,6 +203,14 @@ function useTacticalDisplay(map, snapshot, view, host) {
 
     function requestDraw() {
       if (!frameId) frameId = requestAnimationFrame(draw);
+    }
+
+    if (useGL) {
+      loadCqbSceneArt()?.then(art => {
+        if (!active || !art) return;
+        sceneArt = art;
+        requestDraw();
+      });
     }
 
     function resize() {
@@ -235,6 +255,7 @@ function useTacticalDisplay(map, snapshot, view, host) {
     resize();
 
     return () => {
+      active = false;
       observer.disconnect();
       webgl.removeEventListener('webglcontextlost', onContextLost);
       webgl.removeEventListener('webglcontextrestored', onContextRestored);
@@ -255,21 +276,8 @@ function useTacticalDisplay(map, snapshot, view, host) {
   return { controller, mode };
 }
 
-function MapIcon({ type }) {
-  const paths = {
-    left: <><path d="M6.5 9.5a6.5 6.5 0 1 1-.5 7" /><path d="M6.5 4.7v5h5" /></>,
-    right: <><path d="M17.5 9.5a6.5 6.5 0 1 0 .5 7" /><path d="M17.5 4.7v5h-5" /></>,
-    minus: <path d="M6 12h12" />,
-    plus: <path d="M6 12h12m-6-6v12" />,
-    pan: <path d="M12 3v18m-3-15 3-3 3 3m-6 12 3 3 3-3M3 12h18m-15-3-3 3 3 3m12-6 3 3-3 3" />,
-    reset: <><path d="M12 3.5v4m0 9v4m-8.5-8.5h4m9 0h4" /><circle cx="12" cy="12" r="6" /></>,
-    action: <><circle cx="12" cy="12" r="7" /><path d="M12 5v7l6 3m-6-3-6 3" /></>,
-  };
-  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{paths[type]}</svg>;
-}
-
 function MapButton({ title, icon, onClick, disabled, pressed }) {
-  return <button type="button" className="cqb-map__button" aria-label={title} title={title} onClick={onClick} disabled={disabled} aria-pressed={pressed}><MapIcon type={icon} /></button>;
+  return <button type="button" className="cqb-map__button" aria-label={title} title={title} onClick={onClick} disabled={disabled} aria-pressed={pressed}><CqbIcon name={`camera-${icon}`}/></button>;
 }
 
 export default function TacticalMap({

@@ -3,6 +3,7 @@ import {
   EPSILON, MAX_FUSE, MOVING_ATTACK_SPEED, QUICK_SIDEARM_TIME, TURN_SECONDS, WEAPON_SWITCH_TIME,
   attackRule, clamp, direction, loadoutRule, paceRule, point, specialRule, stanceRule, weaponRule,
 } from './rules.js';
+import { actionEntries } from './timeline-edit.js';
 
 const NEIGHBORS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
@@ -113,7 +114,7 @@ export function positionOnMove(movement, time) {
 }
 
 function routeThrough(map, from, action) {
-  const destinations = [...(action.waypoints ?? []), { x: action.x, y: action.y }];
+  const destinations = action.routePrefix ?? [...(action.waypoints ?? []), { x: action.x, y: action.y }];
   const route = [];
   for (const destination of destinations) {
     if (!destination || tileAt(map, destination.x, destination.y)?.type !== 'floor') return [];
@@ -123,7 +124,7 @@ function routeThrough(map, from, action) {
     route.push(...leg);
     from = destination;
   }
-  return route;
+  return action.stepLimit == null ? route : route.slice(0, action.stepLimit);
 }
 
 function scheduleMove(map, unit, action, start, addIssue, options = {}) {
@@ -167,15 +168,20 @@ function scheduleMove(map, unit, action, start, addIssue, options = {}) {
       timeForDistance(cellsAvailable, speed, attacks) - attack.duration * MOVING_ATTACK_SPEED,
     );
     const earliest = attacks.length ? attacks.at(-1).offset + attacks.at(-1).duration : 0;
-    if (latest + EPSILON < earliest) {
+    const requested = Number(planned.offset) || 0;
+    const routeEnd = timeForDistance(route.length, speed, attacks);
+    const fits = planned.routeAttack
+      ? requested >= earliest - EPSILON && requested <= routeEnd + EPSILON && requested + attack.duration <= window + EPSILON
+      : latest + EPSILON >= earliest;
+    if (!fits) {
       addIssue('这次快速攻击放不进本段路线的剩余时间。', planned.id);
       continue;
     }
-    const offset = clamp(Number(planned.offset) || 0, earliest, latest);
+    const offset = planned.routeAttack ? requested : clamp(requested, earliest, latest);
     attacks.push({
       ...attack, id: planned.id, offset, start: start + offset, end: start + offset + attack.duration,
       impact: start + offset + attack.windup, moving: true, actionId: options.routeId ?? action.id,
-      edited: Boolean(planned.edited),
+      edited: Boolean(planned.edited), routeAttack: Boolean(planned.routeAttack),
     });
     spendAmmo(unit, attack);
   }
@@ -207,6 +213,7 @@ function scheduleMove(map, unit, action, start, addIssue, options = {}) {
     ));
     attack.from = pointAlong(route, from, progressAt(Math.min(finalMoveOffset, attack.offset), speed, attacks));
     attack.to = pointAlong(route, from, progressAt(Math.min(finalMoveOffset, attack.offset + attack.duration), speed, attacks));
+    if (attack.routeAttack) attack.moving = attack.impact < final.end - EPSILON;
   }
 
   if (!reached.length && !options.preview) {
@@ -228,14 +235,15 @@ function scheduleMove(map, unit, action, start, addIssue, options = {}) {
   };
 }
 
-function durationOf(order) {
+export function durationOf(order) {
   switch (order.type) {
     case 'attack': return (attackRule(order.style ?? 'quick')?.duration ?? 0.62)
       + (order.quickSidearm ? QUICK_SIDEARM_TIME : 0) + (order.weapon === 'throwable' ? clamp(Number(order.fuse) || 0, 0, MAX_FUSE) : 0);
     case 'stance': return stanceRule(order.stance)?.time ?? 0.25;
     case 'switch': return WEAPON_SWITCH_TIME;
-    case 'reload': return 0.85;
-    case 'cover': return 0.24;
+    case 'reload': return weaponRule(order.weapon)?.reload ?? 0.85;
+    case 'cover': return order.enabled === false ? 0.20 : 0.24;
+    case 'pace': return 0;
     case 'wait': return clamp(Number(order.duration) || 0.5, 0.1, TURN_SECONDS);
     case 'special': return specialRule(order.special ?? order.move)?.duration ?? 0.55;
     default: return 0.07;
@@ -260,16 +268,19 @@ function plannedMovement(map, projected, order, start, options) {
 
 export function compilePlan(match, unitId, draft = {}) {
   const unit = match.units.find((candidate) => candidate.id === unitId);
-  if (!unit) return { valid: false, errors: ['未找到规划单位。'], issues: [], segments: [], path: [], duration: 0, end: null };
+  if (!unit) return { valid: false, errors: ['未找到规划单位。'], issues: [], segments: [], entries: [], path: [], duration: 0, end: null };
   const { map } = match;
   const projected = { ...unit, ammo: { ...unit.ammo }, moved: false, aimed: false };
   const segments = [];
   const skippedPath = [];
   const issues = [];
   const pending = (Array.isArray(draft?.edits) ? draft.edits : []).map((item, index) => ({
-    ...item, id: item?.id ?? `edit-${index}`, at: clamp(Number(item?.at) || 0, 0, TURN_SECONDS),
+    ...item, id: item?.id ?? `edit-${index}`, at: Math.max(0, Number(item?.at) || 0),
   }));
-  const actions = Array.isArray(draft?.actions) ? draft.actions : [];
+  const actions = (Array.isArray(draft?.actions) ? draft.actions : []).map((order, index) => ({
+    ...order, id: order?.id ?? `action-${index}`,
+  }));
+  const authoredEdits = [...pending];
   let time = 0;
 
   function reject(order, message, edited, at = time, duration = durationOf(order), actionId = order.id) {
@@ -455,11 +466,13 @@ export function compilePlan(match, unitId, draft = {}) {
       function inRoute(edit, path) {
         if (!edit.anchor) return edit.at;
         if (edit.anchor.actionId !== routeId) return Infinity;
+        if (edit.anchor.routeEnd) return path.findLast(step => step.reachable)?.end ?? Infinity;
         const index = edit.anchor.stepIndex - stepBase;
+        if (edit.anchor.front) return path[index]?.start ?? Infinity;
         return index === -1 ? time : (path[index]?.end ?? Infinity);
       }
       const endOf = (preview) => preview.path.at(-1).end;
-      const inline = (item) => item.type === 'attack' && (item.style ?? 'quick') === 'quick';
+      const inline = (item) => item.type === 'attack' && !item.independent && (item.style ?? 'quick') === 'quick';
       const onRoute = (at, preview) => at >= time - EPSILON && at <= endOf(preview) + EPSILON;
       const quicks = [...legacy];
       const offsetAt = (entry) => ({ ...entry.edit, edited: !entry.legacy, offset: Math.max(0, entry.at - time) });
@@ -475,7 +488,8 @@ export function compilePlan(match, unitId, draft = {}) {
 
       const boundary = pending.filter((item) => !inline(item))
         .map((item) => ({ edit: item, at: inRoute(item, shaping.path) }))
-        .filter(({ at }) => onRoute(at, shaping))
+        .filter(({ edit, at }) => onRoute(at, shaping)
+          && !(edit.independent && at >= endOf(shaping) - EPSILON))
         .sort((a, b) => a.at - b.at)[0];
       const routeCount = boundary
         ? shaping.path.filter((tile) => tile.end <= boundary.at + EPSILON).length
@@ -537,8 +551,22 @@ export function compilePlan(match, unitId, draft = {}) {
     flushRoute(routeId);
   }
 
-  for (const [index, order] of actions.entries()) {
-    const action = { ...order, id: order?.id ?? `action-${index}` };
+  for (const action of actions) {
+    if (Number.isFinite(action.at)) {
+      const requestedStart = Math.max(0, action.at);
+      if (requestedStart > TURN_SECONDS + EPSILON) {
+        reject(action, '这项操作超出 5 秒回合预算。', true, requestedStart);
+        flushRoute(action.id);
+        continue;
+      }
+      flushAbsolute(requestedStart);
+      if (action.independent && requestedStart < time - EPSILON) {
+        reject(action, '这个时间点已被前一项行动占用。', true, requestedStart);
+        flushRoute(action.id);
+        continue;
+      }
+      time = Math.max(time, requestedStart);
+    }
     if (action.type === 'move') {
       if (pending.length) addMove(action);
       else if (projected.aimed && segments.some((segment) => segment.type === 'attack' && segment.style === 'aimed' && segment.edited)) addMove(action);
@@ -557,9 +585,17 @@ export function compilePlan(match, unitId, draft = {}) {
   }
   flushAbsolute(Infinity);
   for (const edit of pending) reject(edit, '对应的路径节点无法到达。', true, edit.at);
+  for (const action of actions.filter(order => order.type === 'move' && order.independent)) {
+    const overflow = segments.flatMap(segment => segment.path ?? [])
+      .findLast(step => step.actionId === action.id && !step.reachable && step.end > TURN_SECONDS + EPSILON);
+    if (overflow) {
+      reject(action, '这项移动超出 5 秒回合预算。', false, action.at, overflow.end - action.at);
+    }
+  }
 
   return {
     valid: issues.length === 0, errors: issues.map(({ message }) => message), issues, segments,
+    entries: actionEntries(actions, authoredEdits, segments, issues),
     path: [...segments.flatMap((segment) => segment.path ?? []), ...skippedPath],
     duration: time, end: projected,
   };

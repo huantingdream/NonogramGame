@@ -11,6 +11,8 @@ import {
   MAPS, LOADOUTS, TURN_SECONDS, MAX_FUSE,
   audibleSound, createMatch, compilePlan, coverOptions, specialTargets, visibilityFor, resolveRound
 } from './engine.js';
+import { durationOf } from './plan.js';
+import { nearestRouteAttackStop, replaceWaitGap } from './timeline-edit.js';
 import './cqb.css';
 
 const EMPTY_DRAFT = { actions: [], edits: [] };
@@ -142,7 +144,7 @@ function PlayGuide() {
     <summary aria-label="操作说明" title="操作说明"><CommandIcon name="help"/></summary>
     <ul>
       <li>点击地面定终点，按住 Shift 点击可接着加途经点。</li>
-      <li>右键路径或时间条打开行动菜单。拖动时间条上的动作可改变时机。</li>
+      <li>右键路径或时间条打开行动菜单。点击待命区可插入行动，拖动可调整时机。</li>
       <li>按住鼠标中键旋转，WASD 在角色附近移动视角。用地图按钮回到角色。</li>
       <li>回放里的声波表示附近可听见的动静。最后看到的敌人位置保留两回合。</li>
     </ul>
@@ -206,6 +208,7 @@ export default function CqbGame() {
   const [phase, setPhase] = useState('planning');
   const [activeId, setActiveId] = useState(null);
   const [drafts, setDrafts] = useState({});
+  const [timelinePreview, setTimelinePreview] = useState(null);
   const [cursor, setCursor] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [menu, setMenu] = useState(null);
@@ -221,7 +224,7 @@ export default function CqbGame() {
   const menuTrigger = useRef(null);
 
   const maps = useMemo(() => [...MAPS, ...customMaps], [customMaps]);
-  const draft = drafts[activeId] ?? EMPTY_DRAFT;
+  const draft = timelinePreview?.draft ?? drafts[activeId] ?? EMPTY_DRAFT;
   const viewer = match?.units.find(unit => unit.id === activeId) ?? match?.units[0];
   const plan = useMemo(() => match && viewer ? compilePlan(match, viewer.id, draft) : null, [match, viewer, draft]);
   const baseView = useMemo(() => match && viewer ? visibilityFor(match, viewer.id) : null, [match, viewer]);
@@ -298,7 +301,7 @@ export default function CqbGame() {
         const active = current[viewer.id] ?? EMPTY_DRAFT;
         return {
           ...current,
-          [viewer.id]: {
+          [viewer.id]: targeting.rollback ?? {
             ...active, edits: previous
               ? active.edits.map(edit => edit.id === id ? previous : edit)
               : active.edits.filter(edit => edit.id !== id),
@@ -324,6 +327,7 @@ export default function CqbGame() {
 
   function clearSelection() {
     selectTime(null);
+    setTimelinePreview(null);
     setTargeting(null);
     closeMenu();
   }
@@ -367,7 +371,7 @@ export default function CqbGame() {
   }
 
   function selectTile(cell, gesture = {}) {
-    if (!planning) return;
+    if (!planning || timelinePreview) return;
     if (targeting) {
       if (targeting.cells && !targeting.cells.some(candidate => sameTile(candidate, cell))) return;
       const target = { x: cell.x, y: cell.y };
@@ -386,7 +390,8 @@ export default function CqbGame() {
       return {
         ...current,
         actions: current.actions.map(action => action.id === routeId
-          ? { ...action, ...destination, waypoints: gesture.shiftKey ? [...waypoints, { x: action.x, y: action.y }] : waypoints }
+          ? { ...action, ...destination, routePrefix: undefined, stepLimit: undefined,
+            waypoints: gesture.shiftKey ? [...waypoints, { x: action.x, y: action.y }] : waypoints }
           : action)
       };
     });
@@ -394,14 +399,15 @@ export default function CqbGame() {
   }
 
   function openMenu(point, level = 'main', extra = {}) {
-    if (!planning || targeting) return;
+    if (!planning || targeting || timelinePreview) return;
     const at = Math.min(TURN_SECONDS, Math.max(0, point.at ?? plan.duration));
     menuTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     selectTime(at, point.selectedId);
     setMenu({
       x: point.x ?? window.innerWidth / 2,
       y: point.y ?? window.innerHeight / 2,
-      level, at, anchor: point.anchor, routeId: point.routeId, selectedId: point.selectedId, ...extra,
+      level, at, anchor: point.anchor, routeId: point.routeId, selectedId: point.selectedId,
+      waitWindow: point.waitWindow, routeContext: point.routeContext, ...extra,
     });
   }
 
@@ -410,11 +416,12 @@ export default function CqbGame() {
     const step = gesture.routeStep ?? path.findLast(tile => sameTile(tile, cell));
     const start = sameTile(viewer, cell) && plan.segments.find(segment => segment.routeId && segment.from);
     if (!step && !start) return;
+    const routeId = step?.actionId ?? start?.routeId;
     const at = step ? step.time ?? step.end : start.start;
     const discrete = !step || step.fraction == null || step.fraction >= 0.96;
-    const anchor = discrete ? { actionId: step?.actionId ?? start.routeId, stepIndex: step?.stepIndex ?? -1 } : undefined;
+    const anchor = discrete ? { actionId: routeId, stepIndex: step?.stepIndex ?? -1 } : undefined;
     openMenu({
-      x: gesture.clientX, y: gesture.clientY, at, anchor, routeId: step?.actionId ?? start?.routeId,
+      x: gesture.clientX, y: gesture.clientY, at, anchor, routeId, routeContext: true,
     });
   }
 
@@ -440,26 +447,55 @@ export default function CqbGame() {
 
   function appendOrder(order, previous) {
     const id = previous?.id ?? nextId();
+    const waitWindow = previous ? undefined : menu.waitWindow;
     const position = previous
       ? { at: previous.at, anchor: previous.anchor }
-      : { at: menu.at, anchor: menu.anchor };
-    const entry = { id, ...position, ...order };
+      : { at: waitWindow?.start ?? menu.at, anchor: menu.anchor };
+    const entry = { id, ...position, ...order, independent: previous?.independent ?? Boolean(waitWindow) };
+    if (entry.type === 'attack' && entry.style === 'quick') {
+      if (previous?.routeAttack) entry.routeAttack = true;
+      else if (menu.routeContext) {
+        const move = plan.entries.find(item => item.id === menu.routeId && item.type === 'move');
+        const stop = nearestRouteAttackStop(move, menu.at);
+        if (stop) Object.assign(entry, stop, { routeAttack: true, independent: false });
+      }
+    } else if (previous?.routeAttack) {
+      entry.anchor = undefined;
+      entry.at = plan.entries.find(item => item.id === id)?.start ?? entry.at;
+    }
     if (previous?.target) entry.target = previous.target;
     const cells = targetOptions(entry);
     if (entry.target && cells && !cells.some(cell => sameTile(cell, entry.target))) delete entry.target;
     const needsTarget = (entry.type === 'attack' || (entry.type === 'special' && cells?.length > 0) || cells?.length > 1) && !entry.target;
-    const throwable = entry.type === 'attack' && (entry.weapon ?? menuGear.weapon) === 'throwable';
+    const weapon = entry.weapon ?? menuGear.weapon;
+    const throwable = entry.type === 'attack' && weapon === 'throwable';
     if (throwable) entry.fuse = previous?.fuse ?? 0;
-    updateDraft(current => ({
-      ...current,
-      edits: previous ? current.edits.map(edit => edit.id === id ? entry : edit) : [...current.edits, entry]
-    }));
-    selectTime(menu.at, id);
+    updateDraft(current => {
+      if (waitWindow) return replaceWaitGap(current, plan.entries, waitWindow, entry, durationOf({ ...entry, weapon }));
+      return { ...current, edits: previous
+        ? current.edits.map(edit => edit.id === id ? entry : edit)
+        : [...current.edits, entry] };
+    });
+    selectTime(entry.at, id);
     if (needsTarget) {
       setFuse(entry.fuse ?? 0);
-      setTargeting({ id, type: entry.type, throwable, inserting: true, previous, cells });
+      const waitEdit = waitWindow ? { gap: waitWindow, entries: plan.entries, order: entry, weapon } : null;
+      setTargeting({ id, type: entry.type, throwable, inserting: true, previous, cells,
+        waitEdit, rollback: waitEdit ? draft : undefined });
     }
     closeMenu();
+  }
+
+  function retargetAttack(id) {
+    if (!planning || targeting || timelinePreview) return;
+    const previous = draft.edits.find(item => item.id === id && item.type === 'attack');
+    const entry = plan.entries.find(item => item.id === id);
+    if (!previous || !entry) return;
+    const weapon = entry.weapon ?? gearAt(viewer, plan, entry.start).weapon;
+    selectTime(entry.start, id);
+    setFuse(previous.fuse ?? 0);
+    setTargeting({ id, type: 'attack', throwable: weapon === 'throwable', inserting: true, previous });
+    if (menu) closeMenu();
   }
 
   function chooseCommand(choice) {
@@ -485,11 +521,14 @@ export default function CqbGame() {
       return;
     }
     if (choice.id === 'retarget' && selected) {
+      if (selected.type === 'attack') {
+        retargetAttack(selected.id);
+        return;
+      }
       const cells = targetOptions(selected);
       if (cells?.length === 0) { closeMenu(); return; }
       setTargeting({
         id: selected.id, type: selected.type, inserting: true, previous: selected,
-        throwable: selected.type === 'attack' && (selected.weapon ?? menuGear.weapon) === 'throwable',
         cells,
       });
       setFuse(selected.fuse ?? 0);
@@ -500,14 +539,15 @@ export default function CqbGame() {
     appendOrder(operation, operation.type === selected?.type ? selected : null);
   }
 
-  function dragEdit(id, seconds) {
-    const at = Math.round(seconds * 20) / 20;
-    patchEdit(id, ({ anchor, ...edit }) => ({ ...edit, at }));
-    selectTime(at, id);
+  function commitTimelineEdit(result, id) {
+    setTimelinePreview(null);
+    updateDraft(() => result.draft);
+    const updated = compilePlan(match, viewer.id, result.draft).entries.find(entry => entry.id === id);
+    selectTime(updated?.start ?? result.at, id);
   }
 
   function submit() {
-    if (!plan.valid || targeting) return;
+    if (!plan.valid || targeting || timelinePreview) return;
     const ready = { ...drafts, [viewer.id]: draft };
     const humans = match.units.filter(unit => unit.human && unit.hp > 0);
     const waiting = humans.find(unit => !ready[unit.id]);
@@ -575,7 +615,7 @@ export default function CqbGame() {
   }
 
   const selectedTarget = draft.edits.find(edit => edit.id === selectedId)?.target;
-  const selectedEnd = plan?.segments.find(segment => segment.id === selectedId && !segment.invalid)?.end;
+  const selectedEnd = plan?.entries.find(entry => entry.id === selectedId && !entry.invalid)?.end;
   const displayUnit = isReplay ? frame?.units.find(unit => unit.id === viewer.id) ?? viewer
     : plan && viewer ? { ...plan.end, ...gearAt(viewer, plan, selectedEnd ?? cursor ?? 0) } : viewer;
 
@@ -626,15 +666,21 @@ export default function CqbGame() {
             onChange={event => {
               const value = Number(event.target.value);
               setFuse(value);
-              if (targeting.inserting) patchEdit(targeting.id, edit => ({ ...edit, fuse: value }));
+              if (targeting.waitEdit) {
+                const { gap, entries, order, weapon } = targeting.waitEdit;
+                const entry = { ...order, fuse: value };
+                updateDraft(() => replaceWaitGap(targeting.rollback, entries, gap, entry, durationOf({ ...entry, weapon })));
+              } else if (targeting.inserting) patchEdit(targeting.id, edit => ({ ...edit, fuse: value }));
             }}/>
           <strong>{fuse.toFixed(1)} 秒</strong>
         </label>}
         <button type="button" className="cqb-hud-button" onClick={cancelTarget} aria-label="取消选取"><CommandIcon name="close"/></button>
       </div>}
       {planning && !targeting && plan.errors.length > 0 && <div className="cqb-plan-warning" role="status">{plan.errors[0]}</div>}
-      <Timeline plan={plan} edits={draft.edits} total={TURN_SECONDS} cursor={cursor} selectedId={selectedId}
-        onSelect={selectTime} onContext={openMenu} onTimeEdit={dragEdit} onSubmit={submit} canSubmit={plan.valid && !targeting}
+      <Timeline plan={plan} draft={draft} cursor={timelinePreview ? plan.entries.find(entry => entry.id === selectedId)?.start ?? timelinePreview.at : cursor}
+        selectedId={selectedId} editingLocked={Boolean(targeting)}
+        onSelect={selectTime} onContext={openMenu} onRetargetAttack={retargetAttack}
+        onPreview={setTimelinePreview} onCommit={commitTimelineEdit} onSubmit={submit} canSubmit={plan.valid && !targeting && !timelinePreview}
         replay={isReplay} playing={playing} time={time} onSeek={seek} onFinish={finishReplay} onTogglePlay={() => setPlaying(value => !value)}/>
     </main>}
     {menu && menuEntries.length > 0 && <RadialMenu menu={menu} entries={menuEntries} onSelect={chooseCommand} onClose={closeMenu}

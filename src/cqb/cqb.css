@@ -234,7 +234,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visibl
   background: #31566a; color: #f1faf9;
 }
 .cqb-command-clip svg { width: 16px; max-width: 90%; height: 15px; }
+.cqb-command-divider {
+  position: absolute; inset-block: 0; width: 1px;
+  background: #d8f3e899; pointer-events: none;
+}
 .cqb-command-clip.clip-move { border-color: #6cc7af; background: #28685e; }
+.cqb-command-clip.clip-wait, .cqb-command-idle {
+  border-color: #78909b; background: repeating-linear-gradient(135deg, #30444d 0 5px, #263941 5px 10px); color: #c3d0d2;
+}
+.cqb-command-idle:hover:not(:disabled) { border-color: #aabbbf; color: #effffb; }
 .cqb-command-clip.clip-special { border-color: #9bbfe5; background: #3c6290; }
 .cqb-command-clip.clip-attack, .is-motion .cqb-command-clip { border-color: #dfaa67; background: #76502f; }
 .cqb-command-clip[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #c6f8ed; }
